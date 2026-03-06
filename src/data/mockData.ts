@@ -1,0 +1,186 @@
+import { Lead, DashboardStats } from '@/types/leads';
+
+export const mockLeads: Lead[] = [
+  {
+    id: '1',
+    companyName: 'Meridian Financial Group',
+    industry: 'BFSI',
+    geography: 'North America',
+    companySize: 'Enterprise',
+    website: 'meridianfg.com',
+    description: 'Leading financial services company specializing in wealth management and digital banking solutions for over 2M customers.',
+    priority: 'High',
+    status: 'Validated',
+    signals: [
+      { id: 's1', type: 'hiring', title: 'Hiring ML Engineers', description: 'Posted 5 machine learning engineer roles in the past 30 days', source: 'LinkedIn', date: '2026-02-28', strength: 'strong' },
+      { id: 's2', type: 'announcement', title: 'Digital Transformation Initiative', description: 'CEO announced $50M investment in AI-driven customer experience', source: 'PR Newswire', date: '2026-02-15', strength: 'strong' },
+      { id: 's3', type: 'blog', title: 'AI in Banking Blog Series', description: 'Published 3 articles on AI adoption in financial services', source: 'Company Blog', date: '2026-02-20', strength: 'moderate' },
+    ],
+    decisionMakers: [
+      { id: 'd1', role: 'Chief Technology Officer', department: 'Technology', relevanceReason: 'Oversees all technology initiatives including AI adoption', name: 'Sarah Chen', email: 'schen@meridianfg.com', emailConfidence: 'verified', isEmailOriginal: 'true', linkedinUrl: 'linkedin.com/in/sarahchen' },
+      { id: 'd2', role: 'VP of Data & Analytics', department: 'Data', relevanceReason: 'Leads data strategy and AI/ML implementation', name: 'James Rodriguez', email: 'jrodriguez@meridianfg.com', emailConfidence: 'inferred', isEmailOriginal: 'true' },
+      { id: 'd3', role: 'Head of Digital Banking', department: 'Product', relevanceReason: 'Drives digital product innovation and customer experience', name: 'Michelle Park', email: 'mpark@meridianfg.com', emailConfidence: 'pattern-based', emailPattern: 'first.last@company-domain', isEmailOriginal: 'false' },
+    ],
+    suggestedUseCases: [
+      { id: 'u1', title: 'AI-Powered Fraud Detection', description: 'Real-time transaction monitoring using ML models to reduce fraud losses by 40%', relevance: 95 },
+      { id: 'u2', title: 'Intelligent Customer Service', description: 'NLP-based chatbot for handling 60% of customer queries automatically', relevance: 88 },
+      { id: 'u3', title: 'Predictive Credit Scoring', description: 'Alternative data-driven credit assessment for better risk management', relevance: 82 },
+    ],
+    outreachAngle: 'Their digital transformation investment signals strong AI readiness. Lead with fraud detection ROI story and reference their recent hiring activity.',
+    mqlScore: 92,
+    mqlTag: 'High-Intent Prospect',
+    createdAt: '2026-02-10',
+    lastUpdated: '2026-03-04',
+  },
+  {
+    id: '2',
+    companyName: 'NovaCare Health Systems',
+    industry: 'Healthcare',
+    geography: 'Europe',
+    companySize: 'Mid-Market',
+    website: 'novacaresystems.eu',
+    description: 'European healthcare technology provider offering EHR and telemedicine solutions to 300+ hospitals.',
+    priority: 'High',
+    status: 'New',
+    signals: [
+      { id: 's4', type: 'news', title: 'EU Healthcare AI Mandate', description: 'Impacted by new EU regulations requiring AI-assisted diagnostics by 2027', source: 'Reuters', date: '2026-03-01', strength: 'strong' },
+      { id: 's5', type: 'expansion', title: 'Expanding to 5 New Markets', description: 'Announced expansion into Nordic markets requiring scalable tech', source: 'Company Press', date: '2026-02-25', strength: 'moderate' },
+    ],
+    decisionMakers: [
+      { id: 'd4', role: 'Chief Medical Officer', department: 'Clinical', relevanceReason: 'Champions AI adoption for clinical decision support', name: 'Dr. Hans Weber', email: 'hweber@novacaresystems.eu', emailConfidence: 'verified', isEmailOriginal: 'true' },
+      { id: 'd5', role: 'Director of Engineering', department: 'Engineering', relevanceReason: 'Responsible for platform architecture and AI integration', name: 'Anna Schmidt', email: 'aschmidt@novacaresystems.eu', emailConfidence: 'pattern-based', emailPattern: 'first.last@company-domain', isEmailOriginal: 'false', linkedinUrl: 'linkedin.com/in/engineering-nova' },
+    ],
+    suggestedUseCases: [
+      { id: 'u4', title: 'AI Diagnostic Assistance', description: 'ML-powered diagnostic support reducing misdiagnosis rates by 30%', relevance: 96 },
+      { id: 'u5', title: 'Patient Flow Optimization', description: 'Predictive analytics for hospital resource allocation and wait time reduction', relevance: 85 },
+    ],
+    outreachAngle: 'EU AI mandate creates urgency. Position as compliance-ready AI partner with healthcare domain expertise.',
+    mqlScore: 87,
+    mqlTag: 'High-Intent Prospect',
+    createdAt: '2026-02-20',
+    lastUpdated: '2026-03-03',
+  },
+  {
+    id: '3',
+    companyName: 'ShopStream Commerce',
+    industry: 'Retail',
+    geography: 'Asia Pacific',
+    companySize: 'SMB',
+    website: 'shopstream.co',
+    description: 'Fast-growing e-commerce enablement platform serving 10,000+ merchants across Southeast Asia.',
+    priority: 'Medium',
+    status: 'New',
+    signals: [
+      { id: 's6', type: 'funding', title: 'Series B Funding', description: 'Raised $25M Series B with plans to invest in AI-powered personalization', source: 'TechCrunch', date: '2026-02-18', strength: 'strong' },
+      { id: 's7', type: 'hiring', title: 'Hiring Data Scientists', description: 'Posted 3 data science positions focused on recommendation systems', source: 'LinkedIn', date: '2026-03-02', strength: 'moderate' },
+    ],
+    decisionMakers: [
+      { id: 'd6', role: 'CEO & Co-Founder', department: 'Executive', relevanceReason: 'Drives strategic AI adoption decisions for the platform', name: 'Anika Patel', email: 'anika@shopstream.co', emailConfidence: 'verified' },
+      { id: 'd7', role: 'Head of Product', department: 'Product', relevanceReason: 'Owns product roadmap including AI features', name: 'Wei Lin', email: 'wei@shopstream.co', emailConfidence: 'inferred' },
+    ],
+    suggestedUseCases: [
+      { id: 'u6', title: 'AI Product Recommendations', description: 'Personalized recommendation engine to boost merchant conversion rates by 25%', relevance: 93 },
+      { id: 'u7', title: 'Demand Forecasting', description: 'ML-based inventory prediction to reduce stockouts and overstock by 35%', relevance: 78 },
+    ],
+    outreachAngle: 'Fresh funding + AI hiring signals readiness. Lead with recommendation engine ROI tied to merchant success metrics.',
+    mqlScore: 74,
+    mqlTag: 'Warm Lead',
+    createdAt: '2026-02-22',
+    lastUpdated: '2026-03-02',
+  },
+  {
+    id: '4',
+    companyName: 'Precision Manufacturing Co.',
+    industry: 'Manufacturing',
+    geography: 'North America',
+    companySize: 'Enterprise',
+    website: 'precisionmfg.com',
+    description: 'Industrial manufacturer of aerospace components with 12 facilities and 8,000+ employees.',
+    priority: 'Medium',
+    status: 'Contacted',
+    signals: [
+      { id: 's8', type: 'news', title: 'Industry 4.0 Adoption', description: 'Featured in Manufacturing Today for Industry 4.0 initiatives', source: 'Manufacturing Today', date: '2026-01-20', strength: 'moderate' },
+      { id: 's9', type: 'blog', title: 'Quality Control Innovation', description: 'Blog post exploring computer vision for defect detection', source: 'Company Blog', date: '2026-02-10', strength: 'moderate' },
+    ],
+    decisionMakers: [
+      { id: 'd8', role: 'COO', department: 'Operations', relevanceReason: 'Drives operational efficiency and automation initiatives', name: 'Robert Kim', email: 'rkim@precisionmfg.com', emailConfidence: 'pattern-based', emailPattern: 'first.last@company-domain', isEmailOriginal: 'false' },
+    ],
+    suggestedUseCases: [
+      { id: 'u8', title: 'Computer Vision Quality Inspection', description: 'Automated defect detection reducing manual inspection costs by 60%', relevance: 91 },
+      { id: 'u9', title: 'Predictive Maintenance', description: 'IoT + ML for equipment failure prediction, reducing downtime by 45%', relevance: 87 },
+    ],
+    outreachAngle: 'Industry 4.0 focus + quality interest. Lead with computer vision ROI for aerospace quality standards.',
+    mqlScore: 65,
+    mqlTag: 'Warm Lead',
+    createdAt: '2026-01-15',
+    lastUpdated: '2026-02-28',
+  },
+  {
+    id: '5',
+    companyName: 'CloudSync SaaS',
+    industry: 'SaaS',
+    geography: 'Europe',
+    companySize: 'Startup',
+    website: 'cloudsync.io',
+    description: 'Early-stage SaaS startup building project management tools with AI-assisted workflow automation.',
+    priority: 'Exploratory',
+    status: 'New',
+    signals: [
+      { id: 's10', type: 'hiring', title: 'Seeking AI Product Manager', description: 'Looking for PM with AI/ML product experience', source: 'AngelList', date: '2026-03-01', strength: 'weak' },
+    ],
+    decisionMakers: [
+      { id: 'd9', role: 'CTO', department: 'Technology', relevanceReason: 'Builds core product and decides on AI integration approach', name: 'Emma Johansson', linkedinUrl: 'linkedin.com/in/emmajohansson' },
+    ],
+    suggestedUseCases: [
+      { id: 'u10', title: 'AI Workflow Automation', description: 'Smart task routing and priority suggestions using NLP', relevance: 72 },
+    ],
+    outreachAngle: 'Early stage but AI-focused. Position as technical partner for accelerating AI feature development.',
+    mqlScore: 42,
+    mqlTag: 'Cold Lead',
+    createdAt: '2026-03-01',
+    lastUpdated: '2026-03-04',
+  },
+  {
+    id: '6',
+    companyName: 'GreenPower Energy',
+    industry: 'Energy',
+    geography: 'Middle East',
+    companySize: 'Enterprise',
+    website: 'greenpowerenergy.ae',
+    description: 'Renewable energy company operating solar and wind farms across the Middle East with smart grid technology.',
+    priority: 'High',
+    status: 'New',
+    signals: [
+      { id: 's11', type: 'announcement', title: 'AI for Energy Optimization', description: 'Announced partnership for AI-driven grid optimization pilot', source: 'Energy Weekly', date: '2026-02-22', strength: 'strong' },
+      { id: 's12', type: 'funding', title: 'Government Grant', description: 'Received $100M government grant for smart energy infrastructure', source: 'Bloomberg', date: '2026-02-05', strength: 'strong' },
+    ],
+    decisionMakers: [
+      { id: 'd10', role: 'Chief Data Officer', department: 'Data', relevanceReason: 'Leading data-driven energy optimization strategy', name: 'Omar Al-Hassan', email: 'oalhassan@greenpowerenergy.ae', emailConfidence: 'verified' },
+    ],
+    suggestedUseCases: [
+      { id: 'u11', title: 'AI Grid Optimization', description: 'Real-time energy distribution optimization reducing waste by 20%', relevance: 94 },
+      { id: 'u12', title: 'Predictive Weather Analytics', description: 'ML-based weather forecasting for solar/wind output prediction', relevance: 88 },
+    ],
+    outreachAngle: 'Government funding + AI partnership signals strong commitment. Lead with grid optimization case study.',
+    mqlScore: 89,
+    mqlTag: 'High-Intent Prospect',
+    createdAt: '2026-02-08',
+    lastUpdated: '2026-03-04',
+  },
+];
+
+export const mockDashboardStats: DashboardStats = {
+  totalLeads: 156,
+  highPriority: 42,
+  mediumPriority: 67,
+  exploratory: 47,
+  emailsSent: 89,
+  responseRate: 23.6,
+  avgMqlScore: 68,
+  validatedLeads: 34,
+};
+
+export const industries = ['BFSI', 'Retail', 'Manufacturing', 'Healthcare', 'SaaS', 'Logistics', 'Education', 'Energy'] as const;
+export const geographies = ['United States', 'Canada', 'United Kingdom', 'Germany', 'France', 'India', 'Singapore', 'Australia'] as const;
+export const companySizes = ['Startup', 'SMB', 'Mid-Market', 'Enterprise'] as const;
+export const serviceTypes = ['AI Consulting', 'Development', 'Automation', 'Analytics'] as const;

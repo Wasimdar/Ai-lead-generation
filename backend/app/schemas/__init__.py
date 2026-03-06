@@ -1,0 +1,83 @@
+from pydantic import BaseModel
+from typing import List, Optional
+
+
+class OutreachRequest(BaseModel):
+    company_name: str
+    contact_name: str
+    industry: str
+    tone: str  # Professional, Consultative, Conversational
+    length: str  # Summary, Comprehensive, Detailed
+    email_type: str = "Standard Business"  # Quick Touch, Standard Business, Consultative
+    cta_style: str  # Meeting request, Demo invite, Value discussion
+    company_context: Optional[str] = None
+    outreach_angle: Optional[str] = None
+    decision_maker_roles: Optional[List[str]] = None
+    company_size: Optional[str] = None
+    buying_signal_count: Optional[int] = None
+    engagement_level: Optional[str] = "Unknown"  # None, Low, Medium, High, Unknown
+
+
+class EmailDraft(BaseModel):
+    subject: str
+    body: str
+    mql_score: int
+    qualification_tag: Optional[str] = None
+
+
+class OutreachActionRequest(BaseModel):
+    company_name: str
+    contact_name: str
+    subject: str
+    body: str
+    scheduled_at: Optional[str] = None
+
+
+class OutreachActionResponse(BaseModel):
+    status: str
+    message: str
+
+
+class ReplySentimentRequest(BaseModel):
+    reply_text: str
+
+
+class ReplySentimentResponse(BaseModel):
+    sentiment: str  # Positive, Neutral, Negative
+    confidence: int  # 0-100
+    rationale: str
+
+
+class CRMExportRequest(BaseModel):
+    company_name: str
+    contact_name: str
+    contact_email: Optional[str] = None
+    industry: str
+    mql_score: int
+    qualification_tag: str
+    outreach_angle: Optional[str] = None
+
+
+class CRMExportResponse(BaseModel):
+    status: str
+    message: str
+    exported_fields: List[str]
+
+
+class CompanyFitRequest(BaseModel):
+    """Request to analyze how our company can help a specific lead."""
+
+    lead_company_name: str
+    lead_industry: str
+    lead_description: str
+    lead_outreach_angle: Optional[str] = None
+
+
+class CompanyFitResponse(BaseModel):
+    """AI-generated analysis of company-fit and pitch outline."""
+
+    fit_summary: str
+    alignment_points: List[str]
+    suggested_use_cases: List[str]
+    email_opening: str
+    email_body_outline: str

@@ -1,0 +1,133 @@
+"""
+News API service for industry research and signal detection.
+Uses SERPER news search endpoint to find relevant industry news and announcements.
+"""
+from typing import List, Dict, Any, Optional
+from app.services.serper_service import serper_service
+import requests
+from app.config import settings
+from datetime import datetime, timedelta
+
+
+class NewsService:
+    """Service for fetching industry news and company announcements."""
+    
+    def __init__(self):
+        self.api_key = settings.serper_api_key
+        self.news_url = "https://google.serper.dev/news"
+    
+    def search_industry_news(
+        self,
+        industry: str,
+        keywords: Optional[List[str]] = None,
+        days_back: int = 30,
+        limit: int = 10,
+    ) -> List[Dict[str, Any]]:
+        """
+        Search for industry news and announcements.
+        """
+        query_parts = [industry]
+        if keywords:
+            query_parts.extend(keywords)
+        query = " ".join(query_parts)
+        
+        payload = {
+            "q": query,
+            "num": limit,
+        }
+        headers = {
+            "X-API-KEY": self.api_key,
+            "Content-Type": "application/json",
+        }
+        
+        try:
+            print(f"[NewsService] Searching news: {query}")
+            response = requests.post(self.news_url, json=payload, headers=headers)
+            response.raise_for_status()
+            data = response.json()
+            
+            news_items = data.get("news", []) or []
+            
+            # Format results
+            formatted = []
+            for item in news_items[:limit]:
+                formatted.append({
+                    "title": item.get("title", ""),
+                    "snippet": item.get("snippet", ""),
+                    "link": item.get("link", ""),
+                    "source": item.get("source", ""),
+                    "date": item.get("date", ""),
+                    "type": "news",
+                })
+            
+            print(f"[NewsService] Found {len(formatted)} news items")
+            return formatted
+        except Exception as e:
+            print(f"[NewsService] News search failed: {e}")
+            return []
+    
+    def search_company_news(
+        self,
+        company_name: str,
+        limit: int = 5,
+    ) -> List[Dict[str, Any]]:
+        """
+        Search for news and announcements about a specific company.
+        """
+        query = f'"{company_name}" (announcement OR news OR hiring OR expansion OR funding)'
+        return self.search_industry_news(
+            industry=company_name,
+            keywords=["announcement", "news", "hiring"],
+            limit=limit,
+        )
+    
+    def get_industry_research_summary(
+        self,
+        industry: str,
+        topics: Optional[List[str]] = None,
+    ) -> str:
+        """
+        Get a summarized industry research report using news and LLM.
+        """
+        if not topics:
+            topics = ["AI adoption", "digital transformation", "technology trends"]
+        
+        # Fetch recent news
+        news = self.search_industry_news(
+            industry=industry,
+            keywords=topics,
+            limit=15,
+        )
+        
+        if not news:
+            return f"Limited recent news available for {industry} industry. General trends suggest growing AI adoption across sectors."
+        
+        # Summarize news using LLM
+        news_summary = "\n".join([
+            f"- {item['title']} ({item['source']}, {item.get('date', 'recent')})"
+            for item in news[:10]
+        ])
+        
+        from app.services.ollama_service import ollama_service
+        
+        prompt = f"""
+You are an industry research analyst. Summarize the following {industry} industry news into a concise research summary.
+
+Recent News:
+{news_summary}
+
+Provide a 3-4 paragraph summary covering:
+1. Key trends and developments
+2. AI adoption signals
+3. Market opportunities
+4. Notable company activities
+
+Keep it professional and actionable for sales teams.
+"""
+        
+        summary = ollama_service.generate_text(prompt, max_tokens=500)
+        return summary
+
+
+# Global singleton instance
+news_service = NewsService()
