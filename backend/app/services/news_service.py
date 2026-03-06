@@ -128,6 +128,61 @@ Keep it professional and actionable for sales teams.
         summary = ollama_service.generate_text(prompt, max_tokens=500)
         return summary
 
+    def get_company_research_summary(
+        self,
+        company_name: str,
+        industry: str,
+        website: Optional[str] = None,
+        description: Optional[str] = None,
+    ) -> str:
+        """
+        Get a summarized research report specific to a company and its strategic fit.
+        """
+        topics = [
+            f"{company_name} AI adoption",
+            f"{company_name} digital transformation",
+            f"{company_name} business model",
+            f"{industry} technology trends",
+        ]
+        
+        # Fetch recent news about the company and its industry
+        news = self.search_industry_news(
+            industry=f"{company_name} {industry}",
+            keywords=["AI", "innovation", "strategy"],
+            limit=10,
+        )
+        
+        news_summary = ""
+        if news:
+            news_summary = "Recent News & Context:\n" + "\n".join([
+                f"- {item['title']} ({item['source']})"
+                for item in news[:5]
+            ])
+        
+        from app.services.ollama_service import ollama_service
+        
+        prompt = f"""
+You are a strategic business analyst. Generate a concise, high-impact research summary for {company_name} in the {industry} industry.
+
+Company Details:
+- Name: {company_name}
+- Website: {website or "Not provided"}
+- Description: {description or "Not provided"}
+
+{news_summary}
+
+Provide a 4-paragraph summary covering:
+1. **Business Overview & Key Trends**: What they do and the major trends affecting their specific niche.
+2. **AI & Digital Adoption**: Their current digital footprint and signals of AI readiness.
+3. **Strategic AI Opportunities**: 2-3 specific areas where AI/automation can drive the most value for THEIR business model.
+4. **Strategic Fit (Our Role)**: How our AI Lead Mining and Automation services directly solve their pain points or accelerate their growth. Use "we" and "our services" to describe our value proposition.
+
+Keep it professional, highly personalized, and actionable for a sales pitch.
+"""
+        
+        summary = ollama_service.generate_text(prompt, max_tokens=700)
+        return summary
+
 
 # Global singleton instance
 news_service = NewsService()

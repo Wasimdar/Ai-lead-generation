@@ -51,25 +51,21 @@ class CompanyExtractionService:
 ARTICLE TITLE: {content_title}
 ARTICLE CONTENT: {content_snippet[:2000]}
 SOURCE URL: {content_url}
-INDUSTRY CONTEXT: {industry}
+Your task: Extract ALL companies mentioned in this content that are potential leads (actual businesses, not tech vendors or news sites).
 
-Your task: Extract ALL companies mentioned in this content that need AI or automation solutions.
+CRITICAL INSTRUCTION: If the article/page is ABOUT a single company (e.g., a company homepage, an announcement about their expansion, or their hiring page), EXTRACT THAT COMPANY even if it is not mentioned as a third party.
 
 For EACH company, return a JSON object with:
 {{
-  "company_name": "exact company name from article",
-  "location": "city, country or region",
-  "industry": "industry sector",
-  "reason_for_ai": "why they need AI (hiring for AI, expanding services, automation needs, etc.)",
+  "company_name": "exact company name",
+  "location": "city, country or region if found",
+  "industry": "industry sector if found",
+  "reason_for_ai": "briefly why this company is a good lead (e.g. growing, hiring, manual business processes)",
   "specific_ai_needs": [
-    "specific AI/automation need 1",
-    "specific AI/automation need 2"
+    "suggested ai/automation area based on their business"
   ],
   "signals": [
-    "hiring signal",
-    "expansion signal", 
-    "funding signal",
-    "technology adoption signal"
+    "hiring|expansion|funding|innovation|modernization|growth"
   ],
   "confidence": "high|medium|low"
 }}
@@ -77,10 +73,9 @@ For EACH company, return a JSON object with:
 Return ONLY a JSON array. If no companies found, return empty array [].
 
 Focus on:
-- Actual company names (not consulting firms or tech vendors)
-- Companies in {industry or 'target'} industry
-- Clear signals they need AI or automation
-- Real operating businesses, not news publications
+- Actual company names (e.g. "Nuffield Health", "Wecovr")
+- Companies that are likely to need AI for business process automation
+- REAL businesses with their own operations, NOT consulting firms, news publications, and not marketing agencies
 
 Example output:
 [

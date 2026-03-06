@@ -7,6 +7,10 @@ import axios from 'axios';
 
 interface IndustryResearchProps {
   industry: string;
+  companyName?: string;
+  website?: string;
+  description?: string;
+  status?: string;
 }
 
 interface ResearchData {
@@ -22,7 +26,7 @@ interface ResearchData {
   generated_at: string;
 }
 
-export function IndustryResearch({ industry }: IndustryResearchProps) {
+export function IndustryResearch({ industry, companyName, website, description, status }: IndustryResearchProps) {
   const [research, setResearch] = useState<ResearchData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,14 +36,20 @@ export function IndustryResearch({ industry }: IndustryResearchProps) {
     try {
       setIsLoading(true);
       setError(null);
-      const response = await axios.get<ResearchData>(
-        `http://localhost:8000/api/leads/industry-research/${encodeURIComponent(industry)}`,
-      );
+
+      const params = new URLSearchParams();
+      if (companyName) params.append('company_name', companyName);
+      if (website) params.append('website', website);
+      if (description) params.append('description', description);
+
+      const url = `http://localhost:8000/api/leads/industry-research/${encodeURIComponent(industry)}${params.toString() ? `?${params.toString()}` : ''}`;
+
+      const response = await axios.get<ResearchData>(url);
       setResearch(response.data);
     } catch (err) {
       const errorMessage = axios.isAxiosError(err)
         ? err.response?.data?.detail || err.message
-        : 'Failed to load industry research';
+        : 'Failed to load research';
       setError(errorMessage);
     } finally {
       setIsLoading(false);
@@ -50,7 +60,7 @@ export function IndustryResearch({ industry }: IndustryResearchProps) {
     if (industry) {
       loadResearch();
     }
-  }, [industry]);
+  }, [industry, status === 'Validated']); // Refresh when status becomes Validated
 
   if (!industry) return null;
 
@@ -59,7 +69,9 @@ export function IndustryResearch({ industry }: IndustryResearchProps) {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Newspaper className="w-5 h-5 text-primary" />
-          <h3 className="font-display font-semibold text-foreground">Industry Research</h3>
+          <h3 className="font-display font-semibold text-foreground">
+            {companyName ? `${companyName} Research` : 'Industry Research'}
+          </h3>
           <Badge variant="outline" className="text-xs">{industry}</Badge>
         </div>
         <Button variant="ghost" size="sm" onClick={loadResearch} disabled={isLoading}>

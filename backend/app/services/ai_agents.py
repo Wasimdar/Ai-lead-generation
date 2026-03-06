@@ -401,15 +401,14 @@ class AIAgents:
             f" for {', '.join(service_types)}" if service_types else ""
         )
         
-        # Query focuses on companies in the industry showing growth/readiness signals
-        # Excludes AI service providers, consultants, and "moonshot" companies
+        # Simplify query targeting (remove over-restrictive terms like "Mid-Market" or "looks to adopt")
+        # These are better handled during qualification/extraction rather than search.
         query = (
-            f"{industry} companies in {geography} with {size} employees "
-            f"(hiring OR expansion OR funding){services_fragment} "
-            f"-\"AI consulting\" -\"AI service\" -\"moonshot\" -\"vendor\" "
-            f"looking to adopt technology"
+            f"{industry} companies in {geography} "
+            f"(hiring OR expansion OR funding OR new OR growth) "
+            f"-\"AI consulting\" -\"AI service\" -\"vendor\""
         )
-        print(f"[AIAgents] lead_discovery_agent TARGET CUSTOMER query='{query}'")
+        print(f"[AIAgents] lead_discovery_agent REFINED query='{query}'")
 
         def _dedupe(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             seen = set()
@@ -435,13 +434,10 @@ class AIAgents:
         if countries:
             per_country_limit = max(3, (limit // len(countries)) + 2)
             for country in countries:
-                # Use growth signal query for each country (better than per-country adoption signals)
-                country_query = (
-                    f"{industry} companies {country} "
-                    f"(hiring OR expansion OR funding OR new OR growth){services_fragment}"
-                )
+                # Use simpler growth signal query for each country
+                country_query = f"{industry} companies {country} (hiring OR expansion OR new)"
                 print(
-                    "[AIAgents] lead_discovery_agent per-country GROWTH query="
+                    "[AIAgents] lead_discovery_agent per-country query="
                     f"'{country_query}'"
                 )
                 country_results = serper_service.search_companies(
@@ -465,65 +461,60 @@ class AIAgents:
                     if len(companies) >= limit:
                         break
 
-        # STEP 1: Mine companies from search results using LLM extraction
-        # Instead of filtering OUT articles, EXTRACT company data FROM them
-        print(f"[AIAgents] STEP 1: Mining {len(companies)} sources for company data...")
-        if companies:
-            print(f"[AIAgents] Sample company: {companies[0]}")
-        
-        extracted_companies = company_extraction_service.extract_batch_from_search_results(
-            search_results=companies,
-            industry=industry
+        # STEP 1: Use Serper search results directly as company candidates
+        # To keep the workflow fast and reliable, we avoid heavy per-result LLM extraction here.
+        print(
+            f"[AIAgents] STEP 1: Using {len(companies)} Serper results as company candidates "
+            f"(no batch LLM extraction)"
         )
-        
-        print(f"[AIAgents] STEP 1 Complete: Extracted {len(extracted_companies)} companies from sources")
-        
-        # If we got fewer extracted companies than needed, try additional searches
-        if len(extracted_companies) < limit and countries:
-            print(f"[AIAgents] Need more companies, trying additional searches...")
-            for country in countries[:1]:  # Try first country with simpler query
+
+        # If we still have fewer results than requested, try one lightweight extra search
+        if len(companies) < limit and countries:
+            for country in countries[:1]:
                 additional_query = f"{industry} {country} new"
+                print(f"[AIAgents] Additional lightweight query: '{additional_query}'")
                 additional = serper_service.search_companies(additional_query, limit=limit * 2)
-                
-                # Extract from additional results
-                additional_extracted = company_extraction_service.extract_batch_from_search_results(
-                    search_results=additional,
-                    industry=industry
-                )
-                extracted_companies.extend(additional_extracted)
-                
-                # Dedupe
-                seen = set()
-                unique = []
-                for comp in extracted_companies:
-                    key = (comp.get("company_name", "").lower(), comp.get("location", "").lower())
-                    if key not in seen:
-                        seen.add(key)
-                        unique.append(comp)
-                extracted_companies = unique
-                
-                if len(extracted_companies) >= limit:
+                companies.extend(additional)
+                companies = _dedupe(companies)
+                if len(companies) >= limit:
                     break
-        
-        # Convert extracted format to company format for qualification
-        discovered_companies = []
-        for extracted in extracted_companies[:limit]:
-            # Transform extracted company data to search result format
-            discovered_companies.append({
-                "name": extracted.get("company_name", ""),
-                "snippet": f"AI Needs: {', '.join(extracted.get('specific_ai_needs', []))}. Signals: {', '.join(extracted.get('signals', []))}",
-                "link": extracted.get("extracted_from_url", ""),
-                "website": extracted.get("extracted_from_url", "").split("/")[2] if extracted.get("extracted_from_url") else "",
-                # Store extraction details for qualification
-                "_extracted_data": extracted
-            })
-        
+
+        # Convert Serper results into the simple company format used by downstream agents.
+        discovered_companies: List[Dict[str, Any]] = []
+        for comp in companies[:limit]:
+            name = (comp.get("name") or comp.get("title") or "").strip()
+            if not name:
+                continue
+            snippet = comp.get("snippet", "") or ""
+            url = comp.get("website") or comp.get("link") or ""
+            website_host = ""
+            if url:
+                try:
+                    website_host = url.split("//", 1)[-1].split("/", 1)[0]
+                except Exception:
+                    website_host = url
+
+            discovered_companies.append(
+                {
+                    "name": name,
+                    "snippet": snippet,
+                    "link": url,
+                    "website": website_host,
+                }
+            )
+
         state["results"]["discovered_companies"] = discovered_companies
-        state["results"]["extracted_companies"] = extracted_companies
+        state["results"]["extracted_companies"] = discovered_companies
         state["messages"].append(
-            {"role": "assistant", "content": f"Mined {len(extracted_companies)} real companies from {len(companies)} sources"}
+            {
+                "role": "assistant",
+                "content": f"Mined {len(discovered_companies)} companies directly from {len(companies)} search results",
+            }
         )
-        print(f"[AIAgents] lead_discovery_agent STEP 1 complete: {len(discovered_companies)} extracted companies ready for qualification")
+        print(
+            "[AIAgents] lead_discovery_agent STEP 1 complete: "
+            f"{len(discovered_companies)} companies ready for qualification"
+        )
         return state
 
     def lead_qualification_agent(self, state: AgentState) -> AgentState:

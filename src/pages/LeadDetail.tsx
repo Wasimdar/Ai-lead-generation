@@ -276,7 +276,13 @@ const LeadDetail = () => {
         )}
 
         {/* Industry Research */}
-        <IndustryResearch industry={lead.industry} />
+        <IndustryResearch
+          industry={lead.industry}
+          companyName={lead.companyName}
+          website={lead.website}
+          description={lead.description}
+          status={lead.status}
+        />
 
         {/* Outreach Angle */}
         <div className="bg-card border border-border rounded-xl p-5 border-l-4 border-l-primary">
@@ -354,8 +360,8 @@ const LeadDetail = () => {
                   lead.status === 'Responded'
                     ? 'High'
                     : lead.status === 'Contacted'
-                    ? 'Medium'
-                    : 'Unknown'
+                      ? 'Medium'
+                      : 'Unknown'
                 }
                 decisionMakerRoles={lead.decisionMakers.map(dm => dm.role)}
               />

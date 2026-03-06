@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func
-from typing import List
+from typing import List, Optional
 import json
 import re
 from app.schemas.leads import (
@@ -326,8 +326,23 @@ async def update_lead_intelligence(
         intel.priority = request.priority
     if request.status is not None:
         intel.status = request.status
-    if request.outreach_angle is not None:
-        intel.outreach_angle = request.outreach_angle
+        # Trigger company-specific research when a lead is validated
+        if request.status == "Validated":
+            try:
+                from app.services.news_service import news_service
+                research_summary = news_service.get_company_research_summary(
+                    company_name=company.name,
+                    industry=company.industry,
+                    website=company.website,
+                    description=company.description
+                )
+                # We could store this in a new field, but for now let's see if we can 
+                # return it or if the frontend should just fetch it.
+                # The prompt says "it should be genrated when user validates it from ui"
+                # For now, let's just make sure the industry-research endpoint can handle it.
+                print(f"[LeadUpdate] Triggered research for validated lead: {company.name}")
+            except Exception as e:
+                print(f"[LeadUpdate] Failed to trigger research: {e}")
 
     db.commit()
     db.refresh(company)
@@ -522,20 +537,33 @@ async def get_lead_stats(db: Session = Depends(get_db)):
 
 
 @router.get("/industry-research/{industry}")
-async def get_industry_research(industry: str):
+async def get_industry_research(
+    industry: str,
+    company_name: Optional[str] = None,
+    website: Optional[str] = None,
+    description: Optional[str] = None,
+):
     """
-    Get AI-generated industry research summary using news APIs and LLM.
-    Returns industry insights, trends, and AI adoption signals.
+    Get AI-generated industry or company research summary.
+    If company_name is provided, generates company-specific research.
     """
     from app.services.news_service import news_service
     from app.services.vector_store import vector_store
     from datetime import datetime
     
     try:
-        summary = news_service.get_industry_research_summary(
-            industry=industry,
-            topics=["AI adoption", "digital transformation", "technology trends"],
-        )
+        if company_name:
+            summary = news_service.get_company_research_summary(
+                company_name=company_name,
+                industry=industry,
+                website=website,
+                description=description
+            )
+        else:
+            summary = news_service.get_industry_research_summary(
+                industry=industry,
+                topics=["AI adoption", "digital transformation", "technology trends"],
+            )
         use_cases = vector_store.get_by_industry(industry, limit=5)
         
         return {

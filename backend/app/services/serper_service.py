@@ -83,6 +83,7 @@ class SerperService:
             "companies in",
             "jobs",
             "careers",
+            "vacancies",
             "database",
             "directory",
             "portfolio of",
@@ -143,12 +144,25 @@ class SerperService:
             return 2 <= len(title.split()) <= 8
 
         def _extract_company_name(title: str) -> str:
+            # Common generic page titles that are NOT company names
+            generic_titles = {
+                "vacancies", "careers", "jobs", "about", "about us", "contact", "contact us",
+                "home", "homepage", "welcome", "login", "sign up", "register", "blog", "news"
+            }
+            
             # Prefer the left side of common separators: "Company | Site" or "Company - Tagline"
             for sep in ["|", " - ", " — ", ":"]:
                 if sep in title:
-                    left = title.split(sep)[0].strip()
-                    if left:
-                        return left
+                    parts = [p.strip() for p in title.split(sep) if p.strip()]
+                    if len(parts) >= 2:
+                        # If first part is a generic page title, try the second part
+                        if parts[0].lower() in generic_titles:
+                            return parts[1]
+                        # If second part is generic, return the first
+                        if parts[1].lower() in generic_titles:
+                            return parts[0]
+                        # Default to the first part
+                        return parts[0]
             return title.strip()
 
         companies = []
