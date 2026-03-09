@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from typing import List, Optional
+from urllib.parse import urlparse
 import json
 import re
 from app.schemas.leads import (
@@ -71,6 +72,28 @@ AI_VENDOR_KEYWORDS = [
 ]
 
 
+def _extract_domain(website: str) -> str:
+    """
+    Normalize a raw website/url into a clean domain name that we can safely
+    use as the canonical company identifier, e.g.:
+      - "https://www.milkywaysolution.com/about" -> "milkywaysolution.com"
+      - "milkywaysolution.com" -> "milkywaysolution.com"
+    """
+    if not website:
+        return ""
+    try:
+        parsed = urlparse(website if "://" in website else f"https://{website}")
+        host = parsed.netloc or parsed.path
+        host = host.lower().strip()
+        if host.startswith("www."):
+            host = host[4:]
+        # Strip any stray path segments that may have leaked in
+        host = host.split("/", 1)[0]
+        return host
+    except Exception:
+        return website.strip().lower()
+
+
 def _is_real_company(comp_data: dict) -> bool:
     """
     Returns True only if comp_data looks like a real TARGET CUSTOMER company,
@@ -109,6 +132,27 @@ def _is_real_company(comp_data: dict) -> bool:
         return False
 
     return True
+
+
+def _canonical_company_name(comp_data: dict) -> str:
+    """
+    Derive a stable, human-readable company identifier.
+
+    Priority:
+    1) Clean domain extracted from website (e.g. "milkywaysolution.com")
+    2) Fallback to the raw name from search results.
+
+    This ensures that in the UI the "lead name" matches the actual company,
+    not an article-style title like "A Golden Opportunity for ...".
+    """
+    website = (comp_data.get("website") or "").strip()
+    raw_name = (comp_data.get("name") or "").strip()
+
+    domain = _extract_domain(website)
+    if domain:
+        return domain
+
+    return raw_name
 
 def _is_placeholder_contact(name: str, email: str) -> bool:
     name_l = (name or "").strip().lower()
@@ -154,7 +198,10 @@ async def discover_leads(
             ),
         )
 
-    # Map company name -> qualified intel for easier lookup
+    # Map original company name -> qualified intel for easier lookup.
+    # We intentionally key this on the RAW name returned by discovery so we can
+    # still attach intelligence even if we later normalize the display name to
+    # a clean domain.
     intel_by_name = {
         ql["company"].get("name", ""): ql for ql in qualified_leads if ql.get("company")
     }
@@ -162,8 +209,15 @@ async def discover_leads(
     response_items: List[LeadIntelligence] = []
 
     for comp_data in discovered_companies:
-        name = comp_data.get("name", "")
-        intel = intel_by_name.get(name, {})
+        raw_name = comp_data.get("name", "")
+        intel = intel_by_name.get(raw_name, {})
+
+        # Use a canonicalized company name so the UI shows the real company,
+        # e.g. "milkywaysolution.com", instead of generic titles.
+        canonical_name = _canonical_company_name(comp_data)
+        if not canonical_name:
+            # If we can't derive any reasonable identifier, skip this entry.
+            continue
 
         # Derive a primary country for this company from the request geography string.
         countries = [c.strip() for c in request.geography.split(",") if c.strip()]
@@ -171,7 +225,7 @@ async def discover_leads(
 
         # Persist minimal company record for later usage (pipeline, outreach hub, etc.)
         company = CompanyModel(
-            name=name,
+            name=canonical_name,
             industry=request.industry,
             geography=primary_geo,
             size=request.size,
@@ -269,10 +323,21 @@ async def get_recent_leads(limit: int = 20, db: Session = Depends(get_db)):
             if not _is_placeholder_contact(d.get("name", ""), d.get("email", ""))
         ]
 
+        # Use a cleaned display name for the UI so existing leads that were
+        # saved with article-style titles (e.g. "A Golden Opportunity for...")
+        # are shown as the actual company (domain) when possible.
+        display_name = company.name or ""
+        if display_name:
+            suspicious = len(display_name) > 40 or " for " in display_name.lower()
+            if suspicious:
+                display_name = _canonical_company_name(
+                    {"name": display_name, "website": company.website}
+                )
+
         items.append(
             LeadIntelligence(
                 id=company.id,
-                company_name=company.name,
+                company_name=display_name,
                 industry=company.industry,
                 geography=company.geography,
                 size=company.size,
@@ -361,9 +426,17 @@ async def update_lead_intelligence(
         if not _is_placeholder_contact(d.get("name", ""), d.get("email", ""))
     ]
 
+    display_name = company.name or ""
+    if display_name:
+        suspicious = len(display_name) > 40 or " for " in display_name.lower()
+        if suspicious:
+            display_name = _canonical_company_name(
+                {"name": display_name, "website": company.website}
+            )
+
     return LeadIntelligence(
         id=company.id,
-        company_name=company.name,
+        company_name=display_name,
         industry=company.industry,
         geography=company.geography,
         size=company.size,

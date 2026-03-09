@@ -1,6 +1,10 @@
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.orm import Session
 from typing import List
+import re
+import json
+import csv
+from io import StringIO
 from app.schemas import (
     OutreachRequest,
     EmailDraft,
@@ -17,12 +21,39 @@ from app.services.outreach_agent import generate_outreach, analyze_company_fit
 from app.services.linkedin_service import linkedin_service
 from app.utils.database import get_db
 from app.models.company_data import CompanyData
-import json
-import csv
-from io import StringIO
 
 router = APIRouter()
 
+
+def _build_contact_block_from_docs(docs: List[CompanyData]) -> tuple[str, str]:
+    """
+    Derive a contact signature block from our crawled company data instead of
+    hard-coding it. This keeps outreach emails in sync with the latest website.
+    """
+    if not docs:
+        return "", ""
+
+    primary = docs[0]
+    name = primary.company_name or "Our Team"
+    website = primary.company_url or ""
+    content = (primary.content or "")[:5000]
+
+    email_match = re.search(
+        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", content
+    )
+    phone_match = re.search(
+        r"\+?\d[\d\s\-]{7,}\d", content
+    )
+
+    lines: List[str] = [name]
+    if email_match:
+        lines.append(f"Email: {email_match.group(0)}")
+    if phone_match:
+        lines.append(f"Phone: {phone_match.group(0).strip()}")
+    if website:
+        lines.append(f"Website: {website}")
+
+    return "\n".join(lines), name
 
 @router.post("/generate", response_model=EmailDraft)
 async def generate_email_endpoint(
@@ -40,6 +71,8 @@ async def generate_email_endpoint(
     try:
         company_fit: CompanyFitResponse | None = None
         our_company_context: str | None = None
+        contact_block: str | None = None
+        our_company_name: str | None = None
 
         # Try to build our own company context from crawled data
         docs: List[CompanyData] = (
@@ -61,6 +94,7 @@ async def generate_email_endpoint(
                     f"Content snippet:\n{content}\n"
                 )
             our_company_context = "\n\n---\n\n".join(snippets)
+            contact_block, our_company_name = _build_contact_block_from_docs(docs)
 
             # Build a fit request based on the outreach payload
             fit_request = CompanyFitRequest(
@@ -81,6 +115,8 @@ async def generate_email_endpoint(
             request,
             company_fit=company_fit,
             our_company_context=our_company_context,
+            contact_block=contact_block,
+            our_company_name=our_company_name,
         )
         return email
     except Exception as e:

@@ -11,6 +11,29 @@ class CrawlRequest(BaseModel):
     url: str
     max_depth: int = 1  # How many related pages to crawl
     generate_embeddings: bool = True  # Whether to generate embeddings
+    selected_urls: Optional[List[str]] = None  # Specific URLs to crawl (if provided, ignores max_depth)
+
+
+class DiscoverLinksRequest(BaseModel):
+    """Request to discover links from a domain."""
+    url: str
+    use_sitemap: bool = True  # Try to fetch sitemap first
+    max_links: int = 100  # Maximum number of links to discover
+
+
+class DiscoveredLink(BaseModel):
+    """A discovered link from a domain."""
+    url: str
+    title: Optional[str] = None
+    description: Optional[str] = None
+
+
+class DiscoverLinksResponse(BaseModel):
+    """Response from link discovery."""
+    domain: str
+    links: List[DiscoveredLink]
+    total_found: int
+    source: str  # "sitemap" or "page_links"
 
 
 class CrawlResponse(BaseModel):

@@ -144,6 +144,7 @@ class AIAgents:
             r'wealthprofessional\.ca', r'forbes\.com', r'techcrunch\.com',
             r'venturebeat\.com', r'medium\.com', r'linkedin\.com/pulse',
             r'news\.', r'press\.', r'blog\.', r'article', r'magazine',
+            r'wealthprofessional',
         ]
         for news_pattern in news_sites:
             if re.search(news_pattern, website):
@@ -305,8 +306,68 @@ class AIAgents:
             return False
         if not re.match(r"^[A-Za-z][A-Za-z\.\-'\s]+$", s):
             return False
+            
+        # Ignore common job titles that often leak into name fields
+        job_titles = {
+            "hr", "manager", "ceo", "cto", "coo", "vp", "director", "head of", "recruitment",
+            "leadership", "team", "executive", "officer", "specialist", "engineer"
+        }
+        lowered = s.lower()
+        if any(f"{title}" == lowered or lowered.startswith(f"{title} ") or f" {title}" in lowered for title in job_titles):
+            return False
+
         tokens = [t for t in s.split() if t]
         return 2 <= len(tokens) <= 4
+
+    def _extract_contacts_with_llm(
+        self, 
+        company_name: str, 
+        search_results: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+        """Use LLM to extract actual names and roles from search result snippets."""
+        if not search_results:
+            return []
+            
+        snippets = []
+        for r in search_results:
+            snippets.append(f"TITLE: {r.get('title')}\nSNIPPET: {r.get('snippet')}\nURL: {r.get('link')}")
+            
+        combined_snippets = "\n---\n".join(snippets[:10])
+        
+        prompt = f"""
+You are an expert at identifying company leadership from search results.
+COMPANY: {company_name}
+
+SEARCH RESULTS:
+{combined_snippets}
+
+Your task: Extract names and roles of decision-makers (CEO, CTO, VP, Directors, etc.) for {company_name}.
+ONLY extract people where you have a clear NAME and a ROLE.
+
+For EACH person found, return a JSON object with:
+{{
+  "name": "Full Name",
+  "role": "Job Title",
+  "linkedin_url": "linkedin profile url if found",
+  "confidence": "high|medium"
+}}
+
+Return ONLY a JSON array. If no clear names found, return [].
+
+CRITICAL: The "name" field MUST be a real person's name (e.g. "Jane Smith"). 
+DO NOT put job titles like "HR Manager", "CEO", or "Director" in the "name" field.
+Focus on results that are likely from LinkedIn or company leadership pages.
+"""
+        try:
+            from app.services.ollama_service import ollama_service
+            raw = ollama_service.generate_text(prompt)
+            contacts = json.loads(raw)
+            if not isinstance(contacts, list):
+                contacts = [contacts]
+            return contacts
+        except Exception as e:
+            print(f"[AIAgents] Error extracting contacts with LLM: {e}")
+            return []
 
     def _extract_decision_makers_from_web(
         self,
@@ -665,49 +726,84 @@ Focus on practical automation opportunities for this company's business operatio
                 limit=3,
             )
             
-            # Step 2: Also use SERPER web search as fallback
+            # Step 2: Also use SERPER web search and LLM extraction
             query = (
                 f'"{company_name}" (CEO OR CTO OR COO OR "Head of" OR VP) '
                 f'(site:linkedin.com/in OR leadership OR team)'
             )
-            web_results = serper_service.search_web(query, limit=8)
-            web_contacts = self._extract_decision_makers_from_web(
-                company_name, website, web_results, idx
-            )
-
-            # Step 3: Merge LinkedIn profiles with web-extracted contacts
-            enriched_contacts = []
+            web_results = serper_service.search_web(query, limit=10)
             
-            # Add LinkedIn profiles first (higher confidence)
-            for profile in linkedin_profiles:
-                profile_name = profile.get("name", "")
-                profile_email = ""
-                profile_pattern = ""
-                profile_is_original = "true"
+            # Use robust LLM extraction for web results
+            llm_extracted = self._extract_contacts_with_llm(company_name, web_results)
+            
+            # Step 3: Merge LinkedIn profiles with LLM-extracted contacts
+            enriched_contacts = []
+            seen_identifiers = set() # (name, role) or (linkedin_url)
+            
+            def _add_contact(c_name, c_role, c_url, c_reason):
+                if not c_name or not domain:
+                    return
                 
-                # Try to generate email pattern if name and domain are available
-                if profile_name and domain:
-                    profile_email, profile_pattern = self._infer_email(profile_name, domain)
-                    profile_is_original = "false"
+                # Ensure it looks like a real name, not a role
+                if not self._looks_like_name(c_name):
+                    return
+                
+                # Dedupe
+                slug = f"{c_name.lower()}-{c_role.lower()}"
+                if slug in seen_identifiers or (c_url and c_url in seen_identifiers):
+                    return
+                
+                email, pattern = self._infer_email(c_name, domain)
+                if not email:
+                    return # Skip if we can't even get a pattern
                 
                 enriched_contacts.append({
-                    "id": f"d{idx+1}-linkedin-{len(enriched_contacts)+1}",
-                    "role": profile.get("role", "Senior Leadership"),
+                    "id": f"d{idx+1}-{len(enriched_contacts)+1}",
+                    "role": c_role or "Senior Leadership",
                     "department": "Executive",
-                    "relevance_reason": f"LinkedIn profile found for {company_name} decision-maker.",
-                    "name": profile_name,
-                    "email": profile_email,  # Now includes pattern-generated email
-                    "email_pattern": profile_pattern if profile_email else "",
-                    "is_email_original": profile_is_original,
-                    "email_confidence": "pattern-based" if profile_email else "inferred",
-                    "linkedin_url": profile.get("linkedin_url", ""),
+                    "relevance_reason": c_reason,
+                    "name": c_name,
+                    "email": email,
+                    "email_pattern": pattern,
+                    "is_email_original": "false",
+                    "email_confidence": "pattern-based",
+                    "linkedin_url": c_url,
                 })
-            
-            # Add web-extracted contacts (avoid duplicates)
-            existing_urls = {c.get("linkedin_url", "") for c in enriched_contacts}
-            for web_contact in web_contacts:
-                if web_contact.get("linkedin_url", "") not in existing_urls:
-                    enriched_contacts.append(web_contact)
+                
+                seen_identifiers.add(slug)
+                if c_url:
+                    seen_identifiers.add(c_url)
+
+            # Add LinkedIn profiles from dedicated service
+            for profile in linkedin_profiles:
+                _add_contact(
+                    profile.get("name"),
+                    profile.get("role"),
+                    profile.get("linkedin_url"),
+                    f"LinkedIn profile found for {company_name} decision-maker."
+                )
+                
+            # Add LLM-extracted contacts from broader web results
+            for contact in llm_extracted:
+                _add_contact(
+                    contact.get("name"),
+                    contact.get("role"),
+                    contact.get("linkedin_url"),
+                    f"Leadership contact identified from web research for {company_name}."
+                )
+
+            # Use simple extraction as last resort if still empty
+            if not enriched_contacts:
+                web_contacts = self._extract_decision_makers_from_web(
+                    company_name, website, web_results, idx
+                )
+                for wc in web_contacts:
+                    _add_contact(
+                        wc.get("name"),
+                        wc.get("role"),
+                        wc.get("linkedin_url"),
+                        wc.get("relevance_reason")
+                    )
 
             if enriched_contacts:
                 lead["decision_makers"] = enriched_contacts[:5]  # Limit to top 5

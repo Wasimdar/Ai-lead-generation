@@ -1,4 +1,5 @@
 import json
+import re
 
 from app.services.ollama_service import query_ollama
 from app.services.rag_service import rag_service
@@ -83,6 +84,8 @@ async def generate_outreach(
     request: OutreachRequest,
     company_fit: CompanyFitResponse | None = None,
     our_company_context: str | None = None,
+    contact_block: str | None = None,
+    our_company_name: str | None = None,
 ) -> EmailDraft:
     """
     Use RAG + Ollama to generate a personalized outreach email.
@@ -152,6 +155,8 @@ Write a highly relevant, *non-generic* email that:
 - References 1–2 relevant use cases or case-study-style outcomes (metrics, ROI) that match this lead
 - Sounds credible (no buzzword soup, no fake promises) and senior (C-level friendly)
 - Ends with a clear {request.cta_style.lower()} that feels natural for this context.
+- Do NOT include placeholder tokens like "[Your Name]", "[Your Company Name]" or "[Your Contact Information]".
+- Write the body of the email up to and including the closing sentence, but do NOT add an email signature block; it will be appended separately.
 {_build_email_instructions(request.email_type)}
 
 Do NOT restate the JSON or bullet lists explicitly; synthesize them.
@@ -165,7 +170,80 @@ Return only the email body, no extra commentary.
         industry=request.industry,
         service_types=service_types,
     )
-    subject = f"Exploring AI Opportunities for {request.company_name}"
+    body = (body or "").strip()
+
+    # Some model outputs prepend a "Subject: ..." line inside the body.
+    # Strip any leading subject line so it doesn't appear in the Gmail body.
+    body = re.sub(r"^subject\s*[:\-]\s.*\n+", "", body, flags=re.IGNORECASE)
+
+    # Strip common placeholder footer blocks the model might still emit and
+    # ensure our real contact details are always present.
+    # If model emitted placeholder company tokens, replace them with our actual company name.
+    clean_our_name = (our_company_name or "").strip()
+    if clean_our_name:
+        body = re.sub(
+            r"\[\s*Our Company Name\s*\]",
+            clean_our_name,
+            body,
+            flags=re.IGNORECASE,
+        )
+        body = re.sub(
+            r"\bOur Company Name\b",
+            clean_our_name,
+            body,
+            flags=re.IGNORECASE,
+        )
+
+    placeholder_tokens = [
+        "[Your Full Name]",
+        "[Your Position]",
+        "[Your Company Name]",
+        "[Your Contact Information]",
+        "[Your Name]",
+        "Your Full Name",
+        "Your Company Name",
+        "Your Name",
+    ]
+
+    # Remove explicit placeholder phrases (case-insensitive)
+    for token in placeholder_tokens:
+        body = re.sub(re.escape(token), "", body, flags=re.IGNORECASE)
+
+    # Also remove any generic bracketed "Your ...]" or "Our ...]" placeholder patterns
+    body = re.sub(r"\[\s*(Your|Our)\s+[^\]]*\]", "", body, flags=re.IGNORECASE)
+
+    # Collapse excessive blank lines that might be left behind
+    body = re.sub(r"\n\s*\n\s*\n+", "\n\n", body).strip()
+
+    contact_block = (contact_block or "").strip()
+    if contact_block and contact_block not in body:
+        body = f"{body}\n\n{contact_block}"
+
+    # Generate a dynamic subject line that matches the actual email content
+    # and value proposition instead of a hard-coded template.
+    subject_prompt = f"""
+You are crafting a subject line for a B2B outbound email.
+
+Prospect company: {request.company_name}
+Industry: {request.industry}
+CTA style: {request.cta_style}
+
+EMAIL BODY:
+\"\"\"{body[:2000]}\"\"\"
+
+Write ONE professional, non-clickbait subject line (max 90 characters) that:
+- Accurately reflects the email body and the AI / automation value we propose
+- Feels tailored to this prospect (not generic)
+- Would be acceptable in a real sales outreach sequence.
+
+Return ONLY the subject text, without any prefixes like "Subject:" and without quotes.
+"""
+    raw_subject = query_ollama(subject_prompt, max_tokens=60).strip()
+    # Clean up common model wrappers
+    raw_subject = re.sub(r"^subject\s*[:\-]\s*", "", raw_subject, flags=re.IGNORECASE).strip()
+    if raw_subject.startswith(("\"", "“")) and raw_subject.endswith(("\"", "”")):
+        raw_subject = raw_subject[1:-1].strip()
+    subject = raw_subject or f"AI solutions for {request.company_name}"
     role_score = _role_relevance_score(request.decision_maker_roles)
     industry_score = INDUSTRY_FIT.get((request.industry or "").lower(), 12)
     size_score = COMPANY_SIZE_FIT.get((request.company_size or "").lower(), 12)

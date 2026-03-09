@@ -12,7 +12,7 @@ def search_companies(state: LeadDiscoveryState):
     query = f"companies in {state.request.industries} {state.request.geography or ''} {state.request.company_size or ''}"
     results = search_company_info(query)
     # Parse results to get company names
-    companies = [result["title"] for result in results.get("organic", [])[:10]]
+    companies = [result["name"] for result in results[:10]]
     state.companies = companies
     return state
 

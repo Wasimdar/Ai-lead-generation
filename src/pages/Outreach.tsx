@@ -41,6 +41,7 @@ const Outreach = () => {
   const [isLoadingCompanyFit, setIsLoadingCompanyFit] = useState(false);
   const [companyFitError, setCompanyFitError] = useState<string | null>(null);
   const validLeads = leads.filter(l => l.status !== 'Rejected');
+  const [isListVisible, setIsListVisible] = useState(true);
 
   const mqlTagColors: Record<string, string> = {
     'Cold Lead': 'bg-muted text-muted-foreground',
@@ -190,53 +191,63 @@ const Outreach = () => {
     <div>
       <AppHeader title="Outreach Hub" subtitle="AI-powered personalized email generation and MQL qualification" />
       <div className="p-6">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div
+          className={cn(
+            "grid gap-6",
+            isListVisible ? "grid-cols-1 lg:grid-cols-3" : "grid-cols-1",
+          )}
+        >
           {/* Lead list */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="font-display font-semibold text-foreground text-sm">Select Contact</h3>
-              <span className="text-xs text-muted-foreground">{validLeads.length} leads</span>
-            </div>
-            <div className="space-y-2 max-h-[calc(100vh-200px)] overflow-y-auto pr-1">
-              {isLoadingLeads ? (
-                [...Array(6)].map((_, idx) => (
-                  <Skeleton key={idx} className="h-20 w-full" />
-                ))
-              ) : (
-                validLeads.map(lead => (
-                  <div
-                    key={lead.id}
-                    onClick={() => setSelectedLead(lead)}
-                    className={cn(
-                      "bg-card border border-border rounded-lg p-3 cursor-pointer transition-all hover:shadow-card group",
-                      selectedLead?.id === lead.id && "border-primary shadow-glow"
-                    )}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="w-8 h-8 rounded-md gradient-primary flex items-center justify-center text-xs font-bold text-primary-foreground flex-shrink-0">
-                          {lead.companyName.charAt(0)}
+          {isListVisible && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display font-semibold text-foreground text-sm">Select Contact</h3>
+                <span className="text-xs text-muted-foreground">{validLeads.length} leads</span>
+              </div>
+              <div className="space-y-2 max-h-[calc(100vh-200px)] overflow-y-auto pr-1">
+                {isLoadingLeads ? (
+                  [...Array(6)].map((_, idx) => (
+                    <Skeleton key={idx} className="h-20 w-full" />
+                  ))
+                ) : (
+                  validLeads.map(lead => (
+                    <div
+                      key={lead.id}
+                      onClick={() => {
+                        setSelectedLead(lead);
+                        setIsListVisible(false);
+                      }}
+                      className={cn(
+                        "bg-card border border-border rounded-lg p-3 cursor-pointer transition-all hover:shadow-card group",
+                        selectedLead?.id === lead.id && "border-primary shadow-glow"
+                      )}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-8 h-8 rounded-md gradient-primary flex items-center justify-center text-xs font-bold text-primary-foreground flex-shrink-0">
+                            {lead.companyName.charAt(0)}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-foreground truncate">{lead.companyName}</p>
+                            <p className="text-xs text-muted-foreground flex items-center gap-1">
+                              <Building2 className="w-3 h-3" /> {lead.industry}
+                            </p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-foreground truncate">{lead.companyName}</p>
-                          <p className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Building2 className="w-3 h-3" /> {lead.industry}
-                          </p>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-medium text-muted-foreground">{lead.mqlScore}</span>
+                          <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                         </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium text-muted-foreground">{lead.mqlScore}</span>
-                        <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
                       </div>
                     </div>
-                  </div>
-                ))
-              )}
+                  ))
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Detail panel */}
-          <div className="lg:col-span-2 space-y-5">
+          <div className={cn("space-y-5", isListVisible && "lg:col-span-2")}>
             {isLoadingLeads ? (
               <div className="space-y-4">
                 <Skeleton className="h-40 w-full" />
@@ -379,25 +390,49 @@ const Outreach = () => {
                       ).length}
                     />
                   </div>
-                  <EmailGenerator
-                    contactName={selectedLead.decisionMakers[0]?.name || selectedLead.decisionMakers[0]?.role || 'there'}
-                    contactEmail={selectedLead.decisionMakers[0]?.email}
-                    companyName={selectedLead.companyName}
-                    industry={selectedLead.industry}
-                    outreachAngle={selectedLead.outreachAngle}
-                    companyContext={selectedLead.description}
-                    companySize={selectedLead.companySize}
-                    geography={selectedLead.geography}
-                    signalsCount={selectedLead.signals.length}
-                    engagementLevel={
-                      selectedLead.status === 'Responded'
-                        ? 'High'
-                        : selectedLead.status === 'Contacted'
-                        ? 'Medium'
-                        : 'Unknown'
-                    }
-                    decisionMakerRoles={selectedLead.decisionMakers.map(dm => dm.role)}
-                  />
+                  {isListVisible === false && (
+                    <div className="flex justify-end">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1 text-xs"
+                        onClick={() => setIsListVisible(true)}
+                      >
+                        Change lead
+                      </Button>
+                    </div>
+                  )}
+                  {selectedLead.decisionMakers.length > 0 ? (
+                    <EmailGenerator
+                      contacts={selectedLead.decisionMakers.map(dm => ({
+                        id: dm.id,
+                        name: dm.name || dm.role,
+                        role: dm.role,
+                        email: dm.email,
+                        linkedinUrl: dm.linkedinUrl,
+                      }))}
+                      companyName={selectedLead.companyName}
+                      industry={selectedLead.industry}
+                      outreachAngle={selectedLead.outreachAngle}
+                      companyContext={selectedLead.description}
+                      companySize={selectedLead.companySize}
+                      geography={selectedLead.geography}
+                      signalsCount={selectedLead.signals.length}
+                      engagementLevel={
+                        selectedLead.status === 'Responded'
+                          ? 'High'
+                          : selectedLead.status === 'Contacted'
+                          ? 'Medium'
+                          : 'Unknown'
+                      }
+                      decisionMakerRoles={selectedLead.decisionMakers.map(dm => dm.role)}
+                    />
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      No decision makers available for this lead yet. Run contact identification or add contacts
+                      before generating outreach.
+                    </p>
+                  )}
                 </div>
 
                 {/* Automation options */}

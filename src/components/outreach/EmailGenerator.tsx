@@ -2,10 +2,18 @@ import { useState } from 'react';
 import { EmailTone, EmailLength, CTAStyle } from '@/types/leads';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { Wand2, Send, Clock, Edit3, Copy, Check } from 'lucide-react';
+import { Wand2, Send, Clock, Edit3, Copy, Check, Linkedin, User } from 'lucide-react';
 import { RAGIndicator } from '@/components/agents/RAGIndicator';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import axios from 'axios';
 
 function getErrorDetail(error: unknown, fallback: string): string {
@@ -19,8 +27,25 @@ function getErrorDetail(error: unknown, fallback: string): string {
   return fallback;
 }
 
+interface EmailContact {
+  id: string;
+  name: string;
+  role?: string;
+  email?: string;
+  linkedinUrl?: string;
+}
+
 interface EmailGeneratorProps {
-  contactName: string;
+  /**
+   * Preferred: full list of decision makers with email/linkedin.
+   */
+  contacts?: EmailContact[];
+
+  /**
+   * Backwards-compat props used by older screens (e.g. Outreach Hub)
+   * that only pass a single contact.
+   */
+  contactName?: string;
   contactEmail?: string;
   companyName: string;
   industry: string;
@@ -42,6 +67,7 @@ const ctaStyles: CTAStyle[] = ['Meeting Request', 'Demo Invite', 'Value Discussi
 const emailTypes = ['Quick Touch', 'Standard Business', 'Consultative'] as const;
 
 export function EmailGenerator({
+  contacts,
   contactName,
   contactEmail,
   companyName,
@@ -73,15 +99,37 @@ export function EmailGenerator({
   const [emailBody, setEmailBody] = useState('');
   const [emailSubject, setEmailSubject] = useState('');
 
-  const safeContactName =
-    !contactName || /john doe/i.test(contactName) ? 'there' : contactName;
-  const recipientEmail = (contactEmail || '').trim();
+  // Normalize contacts so we always have at least one entry when a single
+  // contactName/contactEmail is provided (for legacy callers).
+  const contactList: EmailContact[] =
+    contacts && contacts.length > 0
+      ? contacts
+      : contactName || contactEmail
+        ? [{
+            id: 'primary',
+            name: contactName || 'Decision Maker',
+            role: contactName,
+            email: contactEmail,
+          }]
+        : [];
+
+  const initialContact = contactList[0];
+  const [selectedContactId, setSelectedContactId] = useState<string>(initialContact?.id ?? '');
+  const selectedContact =
+    contactList.find((c) => c.id === selectedContactId) ?? initialContact ?? null;
+  const [recipientEmail, setRecipientEmail] = useState<string>((selectedContact?.email || contactEmail || '').trim());
+
+  const safeContactName = (() => {
+    const raw = selectedContact?.name || selectedContact?.role || contactName || '';
+    if (!raw || /john doe/i.test(raw)) return 'there';
+    return raw;
+  })();
 
   const handleGenerate = async () => {
     const safeEngagement = (engagementLevel || 'Unknown').toString();
     const roles = (decisionMakerRoles && decisionMakerRoles.length > 0)
       ? decisionMakerRoles
-      : [contactName];
+      : [safeContactName];
     const signals = typeof signalsCount === 'number' ? signalsCount : 0;
 
     try {
@@ -133,7 +181,7 @@ export function EmailGenerator({
   const handleSend = async () => {
     if (!recipientEmail) {
       setErrorMessage(
-        'No contact email found for this lead. Add/verify an email in Decision Makers before sending.'
+        'No contact email selected for this lead. Choose a contact or enter an email address before sending.'
       );
       return;
     }
@@ -238,13 +286,67 @@ export function EmailGenerator({
               )}
             </div>
           )}
-          <div className="rounded-md border border-border p-3 bg-muted/20">
-            <p className="text-xs text-muted-foreground">
-              Recipient: <span className="text-foreground font-medium">{recipientEmail || 'Not available'}</span>
-            </p>
+          <div className="rounded-md border border-border p-3 bg-muted/20 space-y-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex-1 min-w-0">
+                <p className="text-xs text-muted-foreground mb-1">Recipient</p>
+                <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                  {contactList.length > 0 && (
+                    <div className="flex-1 min-w-[180px]">
+                      <Select
+                        value={selectedContact?.id}
+                        onValueChange={(id) => {
+                          setSelectedContactId(id);
+                          const c = contactList.find((ct) => ct.id === id);
+                          setRecipientEmail((c?.email || '').trim());
+                        }}
+                      >
+                        <SelectTrigger className="h-8 text-xs">
+                          <SelectValue placeholder="Select contact" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {contactList.map((c) => (
+                            <SelectItem key={c.id} value={c.id} className="text-xs">
+                              <div className="flex items-center gap-2">
+                                <User className="w-3 h-3" />
+                                <span className="truncate">
+                                  {c.name || c.role || 'Contact'}{c.role ? ` · ${c.role}` : ''}
+                                </span>
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                  <div className="flex-1">
+                    <Input
+                      value={recipientEmail}
+                      onChange={(e) => setRecipientEmail(e.target.value)}
+                      placeholder="name@company.com"
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+              {selectedContact?.linkedinUrl && (
+                <a
+                  href={
+                    selectedContact.linkedinUrl.startsWith('http')
+                      ? selectedContact.linkedinUrl
+                      : `https://${selectedContact.linkedinUrl}`
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[11px] text-primary flex items-center gap-1 mt-1 sm:mt-0"
+                >
+                  <Linkedin className="w-3 h-3" /> LinkedIn profile
+                </a>
+              )}
+            </div>
             {!recipientEmail && (
               <p className="text-xs text-warning mt-1">
-                No email for this contact yet. You can still copy the draft and send manually after finding contact details.
+                No email on file for this contact. Enter an email address above or pick a different contact.
               </p>
             )}
           </div>

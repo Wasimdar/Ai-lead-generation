@@ -16,7 +16,10 @@ import {
   XCircle, 
   ExternalLink,
   Trash2,
-  Sparkles
+  Sparkles,
+  List,
+  CheckSquare,
+  Square
 } from 'lucide-react';
 import axios from 'axios';
 import { cn } from '@/lib/utils';
@@ -46,6 +49,19 @@ interface SearchResult {
   crawled_at: string;
 }
 
+interface DiscoveredLink {
+  url: string;
+  title?: string;
+  description?: string;
+}
+
+interface DiscoverLinksResponse {
+  domain: string;
+  links: DiscoveredLink[];
+  total_found: number;
+  source: string;
+}
+
 const CompanyCrawler = () => {
   const [url, setUrl] = useState('');
   const [isCrawling, setIsCrawling] = useState(false);
@@ -53,6 +69,14 @@ const CompanyCrawler = () => {
   const [crawlError, setCrawlError] = useState<string | null>(null);
   const [crawledCompanies, setCrawledCompanies] = useState<CrawledCompany[]>([]);
   const [isLoadingCompanies, setIsLoadingCompanies] = useState(false);
+  
+  // Link discovery
+  const [discoveredLinks, setDiscoveredLinks] = useState<DiscoveredLink[]>([]);
+  const [selectedUrls, setSelectedUrls] = useState<Set<string>>(new Set());
+  const [isDiscovering, setIsDiscovering] = useState(false);
+  const [discoverySource, setDiscoverySource] = useState<string>('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const linksPerPage = 20;
   
   // Vector search
   const [searchQuery, setSearchQuery] = useState('');
@@ -66,12 +90,47 @@ const CompanyCrawler = () => {
   const loadCrawledCompanies = async () => {
     try {
       setIsLoadingCompanies(true);
-      const response = await axios.get('http://localhost:8000/api/crawler/companies?limit=50');
+      // Request a higher limit so we can show many crawled URLs at once
+      const response = await axios.get('http://localhost:8000/api/crawler/companies?limit=500');
       setCrawledCompanies(response.data);
     } catch (error) {
       console.error('Error loading crawled companies:', error);
     } finally {
       setIsLoadingCompanies(false);
+    }
+  };
+
+  const handleDiscoverLinks = async () => {
+    if (!url.trim()) {
+      setCrawlError('Please enter a company URL');
+      return;
+    }
+
+    try {
+      setIsDiscovering(true);
+      setCrawlError(null);
+      setDiscoveredLinks([]);
+      setSelectedUrls(new Set());
+
+      const response = await axios.post<DiscoverLinksResponse>(
+        'http://localhost:8000/api/crawler/discover',
+        {
+          url: url.trim(),
+          use_sitemap: true,
+          max_links: 100,
+        }
+      );
+
+      setDiscoveredLinks(response.data.links);
+      setDiscoverySource(response.data.source);
+      setCurrentPage(1);
+    } catch (error: unknown) {
+      const errorMessage = axios.isAxiosError(error)
+        ? error.response?.data?.detail || error.message
+        : 'Failed to discover links';
+      setCrawlError(errorMessage);
+    } finally {
+      setIsDiscovering(false);
     }
   };
 
@@ -86,15 +145,24 @@ const CompanyCrawler = () => {
       setCrawlError(null);
       setCrawlResult(null);
 
-      const response = await axios.post('http://localhost:8000/api/crawler/crawl', {
+      const requestBody: any = {
         url: url.trim(),
         max_depth: 1,
         generate_embeddings: true,
-      });
+      };
+
+      // If URLs are selected, use them instead of max_depth
+      if (selectedUrls.size > 0) {
+        requestBody.selected_urls = Array.from(selectedUrls);
+      }
+
+      const response = await axios.post('http://localhost:8000/api/crawler/crawl', requestBody);
 
       setCrawlResult(response.data);
       // Reload companies list
       await loadCrawledCompanies();
+      // Clear selections after successful crawl
+      setSelectedUrls(new Set());
     } catch (error: unknown) {
       const errorMessage = axios.isAxiosError(error)
         ? error.response?.data?.detail || error.message
@@ -104,6 +172,39 @@ const CompanyCrawler = () => {
       setIsCrawling(false);
     }
   };
+
+  const toggleUrlSelection = (url: string) => {
+    const newSelected = new Set(selectedUrls);
+    if (newSelected.has(url)) {
+      newSelected.delete(url);
+    } else {
+      newSelected.add(url);
+    }
+    setSelectedUrls(newSelected);
+  };
+
+  const selectAll = () => {
+    const startIdx = (currentPage - 1) * linksPerPage;
+    const endIdx = startIdx + linksPerPage;
+    const pageLinks = discoveredLinks.slice(startIdx, endIdx);
+    const newSelected = new Set(selectedUrls);
+    pageLinks.forEach(link => newSelected.add(link.url));
+    setSelectedUrls(newSelected);
+  };
+
+  const deselectAll = () => {
+    const startIdx = (currentPage - 1) * linksPerPage;
+    const endIdx = startIdx + linksPerPage;
+    const pageLinks = discoveredLinks.slice(startIdx, endIdx);
+    const newSelected = new Set(selectedUrls);
+    pageLinks.forEach(link => newSelected.delete(link.url));
+    setSelectedUrls(newSelected);
+  };
+
+  const totalPages = Math.ceil(discoveredLinks.length / linksPerPage);
+  const startIdx = (currentPage - 1) * linksPerPage;
+  const endIdx = startIdx + linksPerPage;
+  const currentPageLinks = discoveredLinks.slice(startIdx, endIdx);
 
   const handleVectorSearch = async () => {
     if (!searchQuery.trim()) {
@@ -159,12 +260,30 @@ const CompanyCrawler = () => {
                 placeholder="https://example.com or example.com"
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && !isCrawling && handleCrawl()}
-                disabled={isCrawling}
+                onKeyDown={(e) => e.key === 'Enter' && !isDiscovering && handleDiscoverLinks()}
+                disabled={isDiscovering || isCrawling}
               />
               <Button 
+                onClick={handleDiscoverLinks} 
+                disabled={isDiscovering || isCrawling || !url.trim()}
+                variant="outline"
+                className="gap-2"
+              >
+                {isDiscovering ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Discovering...
+                  </>
+                ) : (
+                  <>
+                    <List className="w-4 h-4" />
+                    Discover Links
+                  </>
+                )}
+              </Button>
+              <Button 
                 onClick={handleCrawl} 
-                disabled={isCrawling || !url.trim()}
+                disabled={isCrawling || !url.trim() || (discoveredLinks.length > 0 && selectedUrls.size === 0)}
                 className="gap-2"
               >
                 {isCrawling ? (
@@ -175,7 +294,7 @@ const CompanyCrawler = () => {
                 ) : (
                   <>
                     <Globe className="w-4 h-4" />
-                    Crawl
+                    Crawl {selectedUrls.size > 0 ? `(${selectedUrls.size})` : ''}
                   </>
                 )}
               </Button>
@@ -184,6 +303,90 @@ const CompanyCrawler = () => {
             {crawlError && (
               <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                 {crawlError}
+              </div>
+            )}
+
+            {discoveredLinks.length > 0 && (
+              <div className="rounded-md border border-primary/40 bg-primary/5 p-4 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <List className="w-5 h-5 text-primary" />
+                    <h4 className="font-semibold text-primary">
+                      Found {discoveredLinks.length} links ({discoverySource})
+                    </h4>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={selectAll}
+                      className="text-xs"
+                    >
+                      Select All (Page)
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={deselectAll}
+                      className="text-xs"
+                    >
+                      Deselect All
+                    </Button>
+                  </div>
+                </div>
+                <div className="space-y-2 max-h-96 overflow-y-auto">
+                  {currentPageLinks.map((link, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-start gap-2 p-2 rounded border hover:bg-accent cursor-pointer"
+                      onClick={() => toggleUrlSelection(link.url)}
+                    >
+                      <div className="mt-1">
+                        {selectedUrls.has(link.url) ? (
+                          <CheckSquare className="w-4 h-4 text-primary" />
+                        ) : (
+                          <Square className="w-4 h-4 text-muted-foreground" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{link.title || link.url}</p>
+                        <p className="text-xs text-muted-foreground truncate">{link.url}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {totalPages > 1 && (
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-muted-foreground">
+                      Page {currentPage} of {totalPages}
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                        disabled={currentPage === 1}
+                      >
+                        Previous
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                        disabled={currentPage === totalPages}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {selectedUrls.size > 0 && (
+                  <div className="pt-2 border-t">
+                    <p className="text-sm text-muted-foreground">
+                      {selectedUrls.size} URL{selectedUrls.size !== 1 ? 's' : ''} selected
+                    </p>
+                  </div>
+                )}
               </div>
             )}
 

@@ -1,0 +1,19 @@
+# Python compiled files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Python cache folders
+**/__pycache__/
+
+# Virtual environments
+venv/
+.env
+hackenv/
+
+# VSCode
+.vscode/
+
+# OS files
+.DS_Store

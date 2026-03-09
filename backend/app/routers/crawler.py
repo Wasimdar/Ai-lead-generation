@@ -13,6 +13,9 @@ from app.schemas.crawler import (
     VectorSearchRequest,
     VectorSearchResponse,
     VectorSearchResult,
+    DiscoverLinksRequest,
+    DiscoverLinksResponse,
+    DiscoveredLink,
 )
 from app.models.company_data import CompanyData, HAS_PGVECTOR
 from app.utils.database import get_db
@@ -58,15 +61,17 @@ async def crawl_company_url(
     Stores data in database with vector embeddings.
     """
     try:
-        # Check if already crawled
+        # Check if already crawled (cache only for simple domain crawls).
+        # When the user passes selected_urls, we always run a fresh crawl so that
+        # each selected URL can be saved as its own row.
         existing = (
             db.query(CompanyData)
             .filter(CompanyData.company_url == request.url)
             .first()
         )
         
-        if existing and existing.crawl_status == "completed":
-            # Return existing data
+        if (not request.selected_urls) and existing and existing.crawl_status == "completed":
+            # Return existing data for plain domain crawl
             return CrawlResponse(
                 id=existing.id,
                 company_url=existing.company_url,
@@ -82,53 +87,128 @@ async def crawl_company_url(
             )
         
         # Perform crawl
-        crawl_result = crawler_service.crawl_url(request.url, max_depth=request.max_depth)
-        
-        # Create or update database record
-        if existing:
-            company_data = existing
-        else:
-            company_data = CompanyData()
-        
-        company_data.company_url = crawl_result["company_url"]
-        company_data.company_name = crawl_result.get("company_name", "")
-        company_data.title = crawl_result.get("title", "")
-        company_data.content = crawl_result.get("content", "")
-        company_data.content_type = crawl_result.get("content_type", "website")
-        company_data.page_count = crawl_result.get("page_count", 0)
-        company_data.word_count = crawl_result.get("word_count", 0)
-        company_data.crawl_status = crawl_result.get("crawl_status", "completed")
-        company_data.error_message = crawl_result.get("error_message")
-        
-        # Generate embedding if requested
-        embedding_generated = False
-        if request.generate_embeddings and crawl_result.get("crawl_status") == "completed":
-            content_for_embedding = crawl_result.get("content", "")
-            if content_for_embedding:
-                embedding = embedding_service.generate_embedding(content_for_embedding)
-                if embedding:
-                    # Store embedding in pgvector format
-                    company_data.embedding = _convert_to_pgvector_format(embedding)
-                    embedding_generated = True
-        
-        db.add(company_data)
-        db.commit()
-        db.refresh(company_data)
-        
-        return CrawlResponse(
-            id=company_data.id,
-            company_url=company_data.company_url,
-            company_name=company_data.company_name or "",
-            title=company_data.title or "",
-            content=company_data.content or "",
-            content_type=company_data.content_type,
-            page_count=company_data.page_count,
-            word_count=company_data.word_count,
-            crawled_at=company_data.crawled_at.isoformat(),
-            crawl_status=company_data.crawl_status,
-            error_message=company_data.error_message,
-            embedding_generated=embedding_generated,
+        crawl_result = crawler_service.crawl_url(
+            request.url, 
+            max_depth=request.max_depth,
+            selected_urls=request.selected_urls
         )
+        
+        # If selected_urls provided, save one row per URL; otherwise save combined result
+        if request.selected_urls and crawl_result.get("pages"):
+            # Save one database row per URL
+            saved_records = []
+            pages = crawl_result.get("pages", [])
+            
+            print(f"[Crawler] Saving {len(pages)} individual pages to database")
+            
+            for page_data in pages:
+                page_url = page_data.get("url", "")
+                
+                # Check if this specific URL already exists
+                existing_page = (
+                    db.query(CompanyData)
+                    .filter(CompanyData.company_url == page_url)
+                    .first()
+                )
+                
+                if existing_page and existing_page.crawl_status == "completed":
+                    # Skip if already crawled
+                    print(f"[Crawler] Skipping already crawled: {page_url}")
+                    saved_records.append(existing_page)
+                    continue
+                
+                # Create new record for this page
+                if existing_page:
+                    company_data = existing_page
+                else:
+                    company_data = CompanyData()
+                
+                company_data.company_url = page_url
+                company_data.company_name = page_data.get("metadata", {}).get("company_name") or crawl_result.get("company_name", "")
+                company_data.title = page_data.get("title", "")
+                company_data.content = page_data.get("content", "")
+                company_data.content_type = "website"
+                company_data.page_count = 1  # Each page is one page
+                company_data.word_count = page_data.get("word_count", 0)
+                company_data.crawl_status = "completed"
+                
+                # Generate embedding if requested
+                if request.generate_embeddings and page_data.get("content"):
+                    embedding = embedding_service.generate_embedding(page_data.get("content", ""))
+                    if embedding:
+                        company_data.embedding = _convert_to_pgvector_format(embedding)
+                
+                db.add(company_data)
+                saved_records.append(company_data)
+            
+            db.commit()
+            
+            # Refresh all records
+            for record in saved_records:
+                db.refresh(record)
+            
+            # Return the first record as the response (or create a summary)
+            first_record = saved_records[0] if saved_records else None
+            if first_record:
+                return CrawlResponse(
+                    id=first_record.id,
+                    company_url=first_record.company_url,
+                    company_name=first_record.company_name or "",
+                    title=first_record.title or "",
+                    content=first_record.content or "",
+                    content_type=first_record.content_type,
+                    page_count=len(saved_records),  # Total pages saved
+                    word_count=sum(r.word_count for r in saved_records),
+                    crawled_at=first_record.crawled_at.isoformat(),
+                    crawl_status="completed",
+                    embedding_generated=first_record.embedding is not None,
+                )
+        else:
+            # Original behavior: save combined result as single row
+            if existing:
+                company_data = existing
+            else:
+                company_data = CompanyData()
+            
+            company_data.company_url = crawl_result["company_url"]
+            company_data.company_name = crawl_result.get("company_name", "")
+            company_data.title = crawl_result.get("title", "")
+            company_data.content = crawl_result.get("content", "")
+            company_data.content_type = crawl_result.get("content_type", "website")
+            company_data.page_count = crawl_result.get("page_count", 0)
+            company_data.word_count = crawl_result.get("word_count", 0)
+            company_data.crawl_status = crawl_result.get("crawl_status", "completed")
+            company_data.error_message = crawl_result.get("error_message")
+            
+            # Generate embedding if requested
+            embedding_generated = False
+            if request.generate_embeddings and crawl_result.get("crawl_status") == "completed":
+                content_for_embedding = crawl_result.get("content", "")
+                if content_for_embedding:
+                    embedding = embedding_service.generate_embedding(content_for_embedding)
+                    if embedding:
+                        # Store embedding in pgvector format
+                        company_data.embedding = _convert_to_pgvector_format(embedding)
+                        embedding_generated = True
+            
+            db.add(company_data)
+            db.commit()
+            db.refresh(company_data)
+            
+            return CrawlResponse(
+                id=company_data.id,
+                company_url=company_data.company_url,
+                company_name=company_data.company_name or "",
+                title=company_data.title or "",
+                content=company_data.content or "",
+                content_type=company_data.content_type,
+                page_count=company_data.page_count,
+                word_count=company_data.word_count,
+                crawled_at=company_data.crawled_at.isoformat(),
+                crawl_status=company_data.crawl_status,
+                error_message=company_data.error_message,
+                embedding_generated=embedding_generated,
+            )
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Crawl failed: {str(e)}")
@@ -147,7 +227,10 @@ async def vector_search(
         # Generate embedding for query
         query_embedding = embedding_service.generate_embedding(request.query)
         if not query_embedding:
-            raise HTTPException(status_code=400, detail="Failed to generate query embedding")
+            raise HTTPException(
+                status_code=400,
+                detail="Failed to generate query embedding",
+            )
         
         # Get all company data with embeddings
         all_data = db.query(CompanyData).filter(
@@ -159,14 +242,28 @@ async def vector_search(
         results_with_scores = []
         for data in all_data:
             try:
-                stored_embedding = json.loads(data.embedding)
+                raw = data.embedding
+
+                # Normalise embedding format:
+                # - If stored as JSON string, json.loads
+                # - If stored as list/tuple/pgvector, use directly
+                if isinstance(raw, str):
+                    stored_embedding = json.loads(raw)
+                elif hasattr(raw, "tolist"):
+                    # pgvector or numpy-style object
+                    stored_embedding = list(raw.tolist())
+                else:
+                    stored_embedding = list(raw)
+
                 similarity = _cosine_similarity(query_embedding, stored_embedding)
-                
+
                 if similarity >= request.threshold:
-                    results_with_scores.append({
-                        "data": data,
-                        "similarity": similarity,
-                    })
+                    results_with_scores.append(
+                        {
+                            "data": data,
+                            "similarity": similarity,
+                        }
+                    )
             except Exception as e:
                 print(f"[Crawler] Error calculating similarity for {data.id}: {e}")
                 continue
@@ -203,7 +300,7 @@ async def vector_search(
 
 @router.get("/companies", response_model=List[CrawlResponse])
 async def list_crawled_companies(
-    limit: int = 50,
+    limit: int = 500,
     db: Session = Depends(get_db),
 ):
     """List all crawled companies."""
@@ -231,6 +328,31 @@ async def list_crawled_companies(
         )
         for c in companies
     ]
+
+
+@router.post("/discover", response_model=DiscoverLinksResponse)
+async def discover_links(
+    request: DiscoverLinksRequest,
+):
+    """
+    Discover links from a domain using sitemap or page links.
+    Returns a list of URLs that can be selected for crawling.
+    """
+    try:
+        result = crawler_service.discover_links(
+            url=request.url,
+            use_sitemap=request.use_sitemap,
+            max_links=request.max_links,
+        )
+        
+        return DiscoverLinksResponse(
+            domain=result["domain"],
+            links=[DiscoveredLink(**link) for link in result["links"]],
+            total_found=result["total_found"],
+            source=result["source"],
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Link discovery failed: {str(e)}")
 
 
 @router.delete("/companies/{company_id}")

@@ -150,6 +150,13 @@ class SerperService:
                 "home", "homepage", "welcome", "login", "sign up", "register", "blog", "news"
             }
             
+            # Words that indicate geographic or descriptive content rather than company names
+            location_descriptors = {
+                "united kingdom", "northern ireland", "healthcare", "medical", "hospital",
+                "clinic", "care", "services", "solutions", "systems", "group", "ltd", "limited",
+                "inc", "corporation", "company", "international", "global", "worldwide"
+            }
+            
             # Prefer the left side of common separators: "Company | Site" or "Company - Tagline"
             for sep in ["|", " - ", " — ", ":"]:
                 if sep in title:
@@ -161,8 +168,41 @@ class SerperService:
                         # If second part is generic, return the first
                         if parts[1].lower() in generic_titles:
                             return parts[0]
-                        # Default to the first part
-                        return parts[0]
+                        
+                        # Score each part to determine which is more likely a company name
+                        def score_part(part: str) -> int:
+                            score = 0
+                            lowered = part.lower()
+                            
+                            # Prefer shorter parts (company names are usually concise)
+                            word_count = len(part.split())
+                            if word_count <= 3:
+                                score += 4
+                            elif word_count <= 6:
+                                score += 2
+                            elif word_count <= 10:
+                                score += 1
+                            
+                            # Strongly penalize parts with location/descriptor words
+                            location_matches = sum(1 for desc in location_descriptors if desc in lowered)
+                            score -= location_matches * 3
+                            
+                            # Prefer parts that look like proper names (title case, etc.)
+                            if part.istitle() or part.isupper():
+                                score += 1
+                            
+                            # Prefer parts that contain potential company indicators
+                            company_indicators = ["corp", "ltd", "inc", "llc", "co", "group", "systems"]
+                            if any(ind in lowered for ind in company_indicators):
+                                score += 2
+                            
+                            return score
+                        
+                        scores = [(part, score_part(part)) for part in parts]
+                        # Return the part with the highest score
+                        best_part = max(scores, key=lambda x: x[1])[0]
+                        return best_part
+            
             return title.strip()
 
         companies = []

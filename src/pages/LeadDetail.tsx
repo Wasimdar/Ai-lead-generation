@@ -4,7 +4,6 @@ import { AppHeader } from '@/components/layout/AppHeader';
 import { SignalCard } from '@/components/leads/SignalCard';
 import { ContactCard } from '@/components/leads/ContactCard';
 import { MQLScoreGauge } from '@/components/outreach/MQLScoreGauge';
-import { EmailGenerator } from '@/components/outreach/EmailGenerator';
 import { Lead, LeadStatus } from '@/types/leads';
 import { fetchCompaniesAsLeads, updateLeadIntelligence } from '@/api/leads';
 import { Badge } from '@/components/ui/badge';
@@ -23,7 +22,7 @@ import {
 } from '@/components/ui/select';
 import {
   ArrowLeft, Building2, MapPin, Globe, CheckCircle, XCircle,
-  Lightbulb, Target, Users, Mail, Save, Pencil
+  Lightbulb, Target, Users, Save, Pencil
 } from 'lucide-react';
 import { IndustryResearch } from '@/components/research/IndustryResearch';
 import { RAGIndicator } from '@/components/agents/RAGIndicator';
@@ -96,7 +95,6 @@ const LeadDetail = () => {
     );
   }
 
-  const primaryContact = lead.decisionMakers[0];
   const websiteHref = lead.website
     ? lead.website.startsWith('http')
       ? lead.website
@@ -303,7 +301,6 @@ const LeadDetail = () => {
             <TabsTrigger value="signals" className="gap-1"><Target className="w-3 h-3" /> Signals ({lead.signals.length})</TabsTrigger>
             <TabsTrigger value="contacts" className="gap-1"><Users className="w-3 h-3" /> Decision Makers ({lead.decisionMakers.length})</TabsTrigger>
             <TabsTrigger value="usecases" className="gap-1"><Lightbulb className="w-3 h-3" /> Use Cases ({lead.suggestedUseCases.length})</TabsTrigger>
-            <TabsTrigger value="outreach" className="gap-1"><Mail className="w-3 h-3" /> Outreach</TabsTrigger>
           </TabsList>
 
           <TabsContent value="signals" className="space-y-3">
@@ -343,32 +340,6 @@ const LeadDetail = () => {
             </div>
           </TabsContent>
 
-          <TabsContent value="outreach" className="space-y-3">
-            <h3 className="font-display font-semibold text-foreground">Email Generator</h3>
-            {primaryContact ? (
-              <EmailGenerator
-                contactName={primaryContact.name || primaryContact.role}
-                contactEmail={primaryContact.email}
-                companyName={lead.companyName}
-                industry={lead.industry}
-                outreachAngle={lead.outreachAngle}
-                companyContext={lead.description}
-                companySize={lead.companySize}
-                geography={lead.geography}
-                signalsCount={lead.signals.length}
-                engagementLevel={
-                  lead.status === 'Responded'
-                    ? 'High'
-                    : lead.status === 'Contacted'
-                      ? 'Medium'
-                      : 'Unknown'
-                }
-                decisionMakerRoles={lead.decisionMakers.map(dm => dm.role)}
-              />
-            ) : (
-              <p className="text-sm text-muted-foreground">No contacts available for outreach.</p>
-            )}
-          </TabsContent>
         </Tabs>
       </div>
     </div>

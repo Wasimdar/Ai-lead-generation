@@ -26,7 +26,8 @@ const LeadPipeline = () => {
     const load = async () => {
       try {
         setIsLoading(true);
-        const fetched = await fetchCompaniesAsLeads();
+        // Request a higher limit so the pipeline can show many leads at once
+        const fetched = await fetchCompaniesAsLeads(100);
         setLeads(fetched);
       } catch (err) {
         console.error('Error loading leads for pipeline', err);
