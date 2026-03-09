@@ -5,7 +5,7 @@ import { EmailGenerator } from '@/components/outreach/EmailGenerator';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { Lead } from '@/types/leads';
-import { Building2, MapPin, ChevronRight, BarChart3, Mail, Clock, Send } from 'lucide-react';
+import { Building2, MapPin, ChevronRight, BarChart3, Mail, Clock, Send, ArrowLeft } from 'lucide-react';
 import { RAGIndicator } from '@/components/agents/RAGIndicator';
 import { IndustryResearch } from '@/components/research/IndustryResearch';
 import { Button } from '@/components/ui/button';
@@ -200,47 +200,68 @@ const Outreach = () => {
           {/* Lead list */}
           {isListVisible && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="font-display font-semibold text-foreground text-sm">Select Contact</h3>
-                <span className="text-xs text-muted-foreground">{validLeads.length} leads</span>
+              {/* List header */}
+              <div className="flex items-center justify-between px-1">
+                <div>
+                  <h3 className="font-display font-semibold text-foreground text-sm">
+                    Select Contact
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    Choose a company to see AI intelligence & generate outreach.
+                  </p>
+                </div>
+                <span className="text-[11px] px-2 py-1 rounded-full bg-muted text-muted-foreground">
+                  {validLeads.length} leads
+                </span>
               </div>
+
+              {/* List body */}
               <div className="space-y-2 max-h-[calc(100vh-200px)] overflow-y-auto pr-1">
                 {isLoadingLeads ? (
                   [...Array(6)].map((_, idx) => (
                     <Skeleton key={idx} className="h-20 w-full" />
                   ))
                 ) : (
-                  validLeads.map(lead => (
-                    <div
-                      key={lead.id}
-                      onClick={() => {
-                        setSelectedLead(lead);
-                        setIsListVisible(false);
-                      }}
-                      className={cn(
-                        "bg-card border border-border rounded-lg p-3 cursor-pointer transition-all hover:shadow-card group",
-                        selectedLead?.id === lead.id && "border-primary shadow-glow"
-                      )}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-8 h-8 rounded-md gradient-primary flex items-center justify-center text-xs font-bold text-primary-foreground flex-shrink-0">
+                  validLeads.map((lead) => {
+                    const isActive = selectedLead?.id === lead.id;
+                    return (
+                      <button
+                        key={lead.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedLead(lead);
+                          setIsListVisible(false);
+                        }}
+                        className={cn(
+                          'w-full text-left bg-card/90 border rounded-xl px-3 py-2.5 cursor-pointer transition-all flex items-center justify-between gap-3 hover:shadow-sm hover:border-primary/40',
+                          isActive
+                            ? 'border-primary shadow-glow'
+                            : 'border-border'
+                        )}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-lg gradient-primary flex items-center justify-center text-xs font-bold text-primary-foreground flex-shrink-0">
                             {lead.companyName.charAt(0)}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-foreground truncate">{lead.companyName}</p>
-                            <p className="text-xs text-muted-foreground flex items-center gap-1">
-                              <Building2 className="w-3 h-3" /> {lead.industry}
+                            <p className="text-sm font-medium text-foreground truncate">
+                              {lead.companyName}
                             </p>
+                            <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                              <Building2 className="w-3 h-3" />
+                              <span className="truncate">{lead.industry}</span>
+                            </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-medium text-muted-foreground">{lead.mqlScore}</span>
-                          <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+                        <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                            MQL {lead.mqlScore}
+                          </span>
+                          <ChevronRight className="w-4 h-4 text-muted-foreground opacity-60" />
                         </div>
-                      </div>
-                    </div>
-                  ))
+                      </button>
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -256,6 +277,18 @@ const Outreach = () => {
               </div>
             ) : selectedLead ? (
               <>
+                {/* Back to list (mobile / full-width mode) */}
+                {!isListVisible && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="gap-2 text-muted-foreground"
+                    onClick={() => setIsListVisible(true)}
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    Back to contact list
+                  </Button>
+                )}
                 {/* Industry Research */}
                 <IndustryResearch industry={selectedLead.industry} />
 
