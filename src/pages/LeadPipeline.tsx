@@ -38,7 +38,10 @@ const LeadPipeline = () => {
     load();
   }, []);
 
-  const filtered = activeStatus === 'All' ? leads : leads.filter(l => l.status === activeStatus);
+  // Exclude rejected leads from "All" view, but allow viewing them when "Rejected" status is selected
+  const filtered = activeStatus === 'All' 
+    ? leads.filter(l => l.status !== 'Rejected')
+    : leads.filter(l => l.status === activeStatus);
 
   return (
     <div>
@@ -50,7 +53,7 @@ const LeadPipeline = () => {
             className={cn("cursor-pointer text-xs", activeStatus === 'All' && "bg-primary text-primary-foreground")}
             onClick={() => setActiveStatus('All')}
           >
-            All ({leads.length})
+            All ({leads.filter(l => l.status !== 'Rejected').length})
           </Badge>
           {statuses.map(status => {
             const count = leads.filter(l => l.status === status).length;

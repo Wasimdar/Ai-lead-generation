@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Industry, Geography, CompanySize, ServiceType, PriorityLevel } from '@/types/leads';
-import { industries, geographies, companySizes, serviceTypes } from '@/data/mockData';
+import { industries, geographies, companySizes, serviceTypes } from '@/data/constants';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

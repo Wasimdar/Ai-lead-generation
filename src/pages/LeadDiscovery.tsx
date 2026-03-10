@@ -17,7 +17,7 @@ import {
   SelectItem,
   SelectValue,
 } from '@/components/ui/select';
-import { industries, geographies, companySizes, serviceTypes } from '@/data/mockData';
+import { industries, geographies, companySizes, serviceTypes } from '@/data/constants';
 import axios from 'axios';
 
 const LeadDiscovery = () => {

@@ -40,7 +40,8 @@ const Outreach = () => {
   } | null>(null);
   const [isLoadingCompanyFit, setIsLoadingCompanyFit] = useState(false);
   const [companyFitError, setCompanyFitError] = useState<string | null>(null);
-  const validLeads = leads.filter(l => l.status !== 'Rejected');
+  // Only show validated leads in Outreach Hub
+  const validLeads = leads.filter(l => l.status === 'Validated');
   const [isListVisible, setIsListVisible] = useState(true);
 
   const mqlTagColors: Record<string, string> = {
