@@ -37,6 +37,8 @@ const Outreach = () => {
     suggested_use_cases: string[];
     email_opening: string;
     email_body_outline: string;
+    decision_maker_roles: string[];
+    decision_maker_rationale: string;
   } | null>(null);
   const [isLoadingCompanyFit, setIsLoadingCompanyFit] = useState(false);
   const [companyFitError, setCompanyFitError] = useState<string | null>(null);
@@ -376,6 +378,21 @@ const Outreach = () => {
                   {companyFit ? (
                     <div className="space-y-2 text-sm">
                       <p className="text-foreground">{companyFit.fit_summary}</p>
+                      {companyFit.decision_maker_roles.length > 0 && (
+                        <div className="space-y-1">
+                          <p className="text-xs font-medium text-muted-foreground">
+                            Recommended Decision-Maker Roles
+                          </p>
+                          <p className="text-xs text-foreground">
+                            {companyFit.decision_maker_roles.join(' · ')}
+                          </p>
+                          {companyFit.decision_maker_rationale && (
+                            <p className="text-[11px] text-muted-foreground">
+                              {companyFit.decision_maker_rationale}
+                            </p>
+                          )}
+                        </div>
+                      )}
                       {companyFit.alignment_points.length > 0 && (
                         <div className="space-y-1">
                           <p className="text-xs font-medium text-muted-foreground">Key Alignment Points</p>

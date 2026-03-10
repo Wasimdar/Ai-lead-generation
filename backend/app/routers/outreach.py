@@ -16,8 +16,14 @@ from app.schemas import (
     CRMExportResponse,
     CompanyFitRequest,
     CompanyFitResponse,
+    DecisionMakerAnalysisRequest,
+    DecisionMakerAnalysisResponse,
 )
-from app.services.outreach_agent import generate_outreach, analyze_company_fit
+from app.services.outreach_agent import (
+    generate_outreach,
+    analyze_company_fit,
+    analyze_decision_makers,
+)
 from app.services.linkedin_service import linkedin_service
 from app.utils.database import get_db
 from app.models.company_data import CompanyData
@@ -320,3 +326,52 @@ async def company_fit_endpoint(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Company-fit analysis failed: {str(e)}")
+
+
+@router.post(
+    "/decision-makers",
+    response_model=DecisionMakerAnalysisResponse,
+)
+async def decision_maker_analysis_endpoint(
+    request: DecisionMakerAnalysisRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Dedicated endpoint for **role-level Decision-Maker Identification**.
+
+    This keeps decision-maker reasoning separate from broader business-fit analysis and
+    returns:
+    - Which senior roles to approach
+    - Why those roles are relevant for this opportunity
+    - Any key assumptions
+    """
+    try:
+        docs: List[CompanyData] = (
+            db.query(CompanyData)
+            .filter(CompanyData.crawl_status == "completed")
+            .order_by(CompanyData.crawled_at.desc())
+            .limit(3)
+            .all()
+        )
+
+        our_company_context = ""
+        if docs:
+            snippets: List[str] = []
+            for d in docs:
+                source_label = d.company_name or d.company_url
+                content = (d.content or "")[:2500]
+                snippets.append(
+                    f"Source: {source_label}\n"
+                    f"Title: {d.title or ''}\n"
+                    f"Content snippet:\n{content}\n"
+                )
+            our_company_context = "\n\n---\n\n".join(snippets)
+
+        return await analyze_decision_makers(request, our_company_context)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Decision-maker analysis failed: {str(e)}",
+        )

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { IndustryResearch } from '@/components/research/IndustryResearch';
 import { RAGIndicator } from '@/components/agents/RAGIndicator';
+import axios from 'axios';
 
 const priorityColors = {
   High: 'bg-priority-high/10 text-priority-high border-priority-high/20',
@@ -53,6 +54,12 @@ const LeadDetail = () => {
   const [editedPriority, setEditedPriority] = useState<'High' | 'Medium' | 'Exploratory'>('Medium');
   const [editedStatus, setEditedStatus] = useState<LeadStatus>('New');
   const [editedOutreachAngle, setEditedOutreachAngle] = useState('');
+  const [selectedDecisionMakerId, setSelectedDecisionMakerId] = useState<string | null>(null);
+  const [dmRoles, setDmRoles] = useState<string[] | null>(null);
+  const [dmExplanations, setDmExplanations] = useState<string[] | null>(null);
+  const [dmSummary, setDmSummary] = useState<string | null>(null);
+  const [isLoadingDm, setIsLoadingDm] = useState(false);
+  const [dmError, setDmError] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -67,6 +74,9 @@ const LeadDetail = () => {
           setEditedPriority(found.priority);
           setEditedStatus(found.status);
           setEditedOutreachAngle(found.outreachAngle);
+          if (found.decisionMakers.length > 0) {
+            setSelectedDecisionMakerId(found.decisionMakers[0].id);
+          }
         }
       } catch (err) {
         console.error('Error loading lead detail', err);
@@ -76,6 +86,51 @@ const LeadDetail = () => {
     };
     load();
   }, [id]);
+
+  useEffect(() => {
+    const loadDecisionMakers = async () => {
+      if (!lead || !lead.decisionMakers.length) return;
+
+      // Find the currently selected contact; fall back to first contact.
+      const selected =
+        lead.decisionMakers.find((dm) => dm.id === selectedDecisionMakerId) ??
+        lead.decisionMakers[0];
+
+      try {
+        setIsLoadingDm(true);
+        setDmError(null);
+        const resp = await axios.post('http://localhost:8000/api/outreach/decision-makers', {
+          lead_company_name: lead.companyName,
+          lead_industry: lead.industry,
+          lead_description: lead.description,
+          lead_outreach_angle: lead.outreachAngle,
+          company_size: lead.companySize,
+          geography: lead.geography,
+          // Pass rich, person-level context for the *selected* contact so the backend
+          // can explain why this specific person is (or isn't) the right decision-maker.
+          known_decision_makers: [
+            [
+              selected.name || '',
+              selected.role || '',
+              selected.department || '',
+              selected.relevanceReason || '',
+            ]
+              .filter(Boolean)
+              .join(' | '),
+          ],
+        });
+        setDmRoles(resp.data.recommended_roles ?? []);
+        setDmExplanations(resp.data.role_explanations ?? []);
+        setDmSummary(resp.data.overall_summary ?? null);
+      } catch (err) {
+        console.error('Error loading decision-maker analysis', err);
+        setDmError('Decision-maker analysis unavailable for this lead.');
+      } finally {
+        setIsLoadingDm(false);
+      }
+    };
+    loadDecisionMakers();
+  }, [lead, selectedDecisionMakerId]);
 
   if (isLoading && !lead) {
     return (
@@ -313,11 +368,58 @@ const LeadDetail = () => {
           </TabsContent>
 
           <TabsContent value="contacts" className="space-y-3">
-            <h3 className="font-display font-semibold text-foreground">Decision Makers</h3>
+            <h3 className="font-display font-semibold text-foreground text-[15px]">Decision Makers</h3>
+            <div className="space-y-2">
+              {isLoadingDm && (
+                <div className="space-y-2">
+                  <Skeleton className="h-3 w-40" />
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-3 w-5/6" />
+                </div>
+              )}
+              {dmError && (
+                <p className="text-xs text-destructive">{dmError}</p>
+              )}
+              {!isLoadingDm && !dmError && dmRoles && dmRoles.length > 0 && (
+                <div className="rounded-md border border-border p-3 bg-muted/20 space-y-1">
+                  <p className="text-[13px] font-medium text-muted-foreground">
+                    Recommended senior roles to approach
+                  </p>
+                  <p className="text-[13px] text-foreground">
+                    {dmRoles.join(' · ')}
+                  </p>
+                  {dmSummary && (
+                    <p className="text-[12px] text-muted-foreground">
+                      {dmSummary}
+                    </p>
+                  )}
+                  {dmExplanations && dmExplanations.length > 0 && (
+                    <ul className="list-disc list-inside text-[12px] text-foreground space-y-0.5 mt-1">
+                      {dmExplanations.map((exp, idx) => (
+                        <li key={idx}>{exp}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {lead.decisionMakers.map(dm => (
-                <ContactCard key={dm.id} contact={dm} />
-              ))}
+              {lead.decisionMakers.map(dm => {
+                const isSelected = dm.id === selectedDecisionMakerId;
+                return (
+                  <button
+                    key={dm.id}
+                    type="button"
+                    onClick={() => setSelectedDecisionMakerId(dm.id)}
+                    className={cn(
+                      'text-left rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-primary/50',
+                      isSelected ? 'ring-2 ring-primary/60 ring-offset-1 ring-offset-background' : ''
+                    )}
+                  >
+                    <ContactCard contact={dm} />
+                  </button>
+                );
+              })}
             </div>
           </TabsContent>
 

@@ -5,7 +5,14 @@ from sqlalchemy.orm import Session
 
 from app.services.ollama_service import query_ollama, ollama_service
 from app.services.rag_service import rag_service
-from app.schemas import OutreachRequest, EmailDraft, CompanyFitRequest, CompanyFitResponse
+from app.schemas import (
+    OutreachRequest,
+    EmailDraft,
+    CompanyFitRequest,
+    CompanyFitResponse,
+    DecisionMakerAnalysisRequest,
+    DecisionMakerAnalysisResponse,
+)
 
 
 ROLE_WEIGHTS = {
@@ -380,6 +387,14 @@ TASKS:
 3. Propose 3–5 concrete AI use cases or workflows we could deliver for this prospect, referencing
    our capabilities and case-study style outcomes (metrics, ROI, timelines) where possible.
 4. Draft a highly credible email opening & body outline that a founder/CTO would actually want to reply to.
+5. Identify the most relevant senior roles to approach inside the prospect (e.g., CTO, Head of Data, COO),
+   explain *why* each role is relevant to this specific opportunity, and clearly state any assumptions.
+
+When thinking about roles:
+- Use BOTH the prospect context and our company capabilities to decide who actually owns this problem.
+- Prefer roles that are realistically involved in buying / sponsoring AI projects at this company size.
+- Avoid inventing niche titles; stick to common senior roles (CTO, CDO, COO, VP Operations, Head of Data, CIO, etc.).
+- If you are not sure about a role, say so explicitly in the rationale (e.g., "Likely sponsor given X, but not certain").
 
 VERY IMPORTANT:
 - Be specific, grounded and non-generic. Avoid buzzword soup.
@@ -428,4 +443,97 @@ Only return the JSON object, nothing else.
         suggested_use_cases=[p.strip() for p in data.get("suggested_use_cases", []) if isinstance(p, str)],
         email_opening=data.get("email_opening", "").strip(),
         email_body_outline=data.get("email_body_outline", "").strip(),
+    )
+
+
+async def analyze_decision_makers(
+    request: DecisionMakerAnalysisRequest,
+    our_company_context: str | None = None,
+) -> DecisionMakerAnalysisResponse:
+    """
+    Separate, role-level decision-maker identification.
+
+    This is NOT about business fit; it is purely about:
+    - Which senior roles to target (e.g., CTO, Head of Data, COO)
+    - Why those roles are suitable for this opportunity
+    - Making assumptions explicit so teams know how strong the mapping is
+    """
+    # Keep context short to avoid exceeding model limits
+    context = (our_company_context or "")[:6000]
+
+    # Surface any already-known decision maker PEOPLE (name + role + context) so
+    # the model can anchor its reasoning in real profile data instead of generic roles.
+    # Each entry can look like: "Brooks T | Executive | Senior Leadership | LinkedIn snippet..."
+    known_profiles = "\n".join(f"- {p}" for p in (request.known_decision_makers or []))
+
+    prompt = f"""
+You are an expert in B2B buying committees for AI and automation projects.
+
+Your ONLY task here is **decision-maker identification at the ROLE level** – not pitch copy.
+
+Prospect:
+- Company: {request.lead_company_name}
+- Industry: {request.lead_industry}
+- Company size: {request.company_size or "Unknown"}
+- Geography: {request.geography or "Unknown"}
+- Summary: {request.lead_description}
+- AI opportunity angle: {request.lead_outreach_angle or "N/A"}
+
+Known decision-maker PEOPLE for this account (from LinkedIn or CRM, if any):
+{known_profiles or "- None explicitly known; infer typical roles carefully from the context above."}
+
+Our company context (what we actually sell / deliver):
+{context}
+
+INSTRUCTIONS:
+- Start with the specific PEOPLE listed above (e.g., "john Doe | Executive | Senior Leadership | ...").
+- For each known person, decide if they are a **good primary decision-maker / sponsor** for this AI opportunity and explain WHY,
+  using their role, department, and the relevance context we have.
+- If some important buying roles are *not* represented by the known people, you may add 1–2 additional generic roles, but clearly mark
+  them as inferred (e.g., "Inferred: CTO at this organisation, because ...").
+- For every person or inferred role, make assumptions explicit (e.g., "Assumes they own the digital strategy budget", "Based on typical mid‑market healthcare org").
+
+Return ONLY valid JSON with this exact structure:
+{{
+  "recommended_roles": [
+    "person or role 1 (e.g., 'John Doe – Executive, Senior Leadership', or 'Inferred: CTO')",
+    "person or role 2",
+    "..."
+  ],
+  "role_explanations": [
+    "person/role 1: explanation tailored to THIS company and opportunity, including assumptions and why they are a decision-maker.",
+    "person/role 2: explanation tailored to THIS company and opportunity, including assumptions.",
+    "... more if applicable ..."
+  ],
+  "overall_summary": "Short 2–3 sentence overview that summarises who to reach out to first and why, including any key assumptions. This summary MUST be grounded in the prospect summary, AI angle, company size, geography, and any known roles above."
+}}
+Only return the JSON object, with no additional commentary or markdown.
+"""
+
+    raw = query_ollama(prompt, max_tokens=900)
+    text = raw.strip()
+    if text.startswith("```"):
+        parts = text.split("```")
+        if len(parts) >= 2:
+            text = parts[1]
+            if text.lstrip().startswith("json"):
+                text = text.lstrip()[4:]
+    text = text.strip()
+
+    try:
+        data = json.loads(text)
+    except Exception:
+        data = {
+            "recommended_roles": [],
+            "role_explanations": [text[:600]],
+            "overall_summary": "LLM returned unstructured text; treat explanations above as best-effort guidance.",
+        }
+
+    roles = [r.strip() for r in data.get("recommended_roles", []) if isinstance(r, str)]
+    explanations = [e.strip() for e in data.get("role_explanations", []) if isinstance(e, str)]
+
+    return DecisionMakerAnalysisResponse(
+        recommended_roles=roles,
+        role_explanations=explanations,
+        overall_summary=str(data.get("overall_summary", "") or "").strip(),
     )

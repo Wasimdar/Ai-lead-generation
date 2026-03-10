@@ -99,3 +99,31 @@ class CompanyFitResponse(BaseModel):
     suggested_use_cases: List[str]
     email_opening: str
     email_body_outline: str
+
+
+class DecisionMakerAnalysisRequest(BaseModel):
+    """Request for role-level decision-maker identification (separate from business fit)."""
+
+    lead_company_name: str
+    lead_industry: str
+    lead_description: str
+    lead_outreach_angle: Optional[str] = None
+    company_size: Optional[str] = None
+    geography: Optional[str] = None
+    # Optional: existing decision-maker roles we already know for this account
+    known_decision_makers: Optional[List[str]] = None
+
+
+class DecisionMakerAnalysisResponse(BaseModel):
+    """
+    Role-level decision-maker guidance.
+
+    This is intentionally separate from business-fit so teams can see:
+    - Which senior roles to approach
+    - Why each role is relevant for this opportunity
+    - Any assumptions or caveats
+    """
+
+    recommended_roles: List[str]
+    role_explanations: List[str]
+    overall_summary: str
