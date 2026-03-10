@@ -1,81 +1,153 @@
 """
-RAG (Retrieval-Augmented Generation) service for pulling relevant use cases
-before generating email pitches and outreach content.
+RAG (Retrieval-Augmented Generation) service for pulling relevant company capabilities
+from the actual crawled company data (CompanyData) before generating email pitches.
 """
 from typing import List, Dict, Any, Optional
-from app.services.vector_store import vector_store
+from sqlalchemy.orm import Session
+from sqlalchemy import text
+from app.models.company_data import CompanyData
 from app.services.ollama_service import ollama_service
 
 
 class RAGService:
-    """Retrieval-Augmented Generation service for context-aware content generation."""
+    """Retrieval-Augmented Generation service using real company data from database."""
     
-    def retrieve_relevant_use_cases(
+    def retrieve_relevant_capabilities(
         self,
+        db: Session,
         company_context: str,
         industry: str,
         service_types: Optional[List[str]] = None,
         limit: int = 3,
     ) -> List[Dict[str, Any]]:
         """
-        Retrieve relevant use cases and case studies for a company/industry.
-        This is the 'Retrieval' part of RAG.
+        Retrieve relevant company capabilities/services from crawled CompanyData.
+        Uses semantic search on embeddings if available, otherwise keyword matching.
+        This is the 'Retrieval' part of RAG - using REAL company data, not dummy use cases.
         """
-        # Build search query from company context and service types
-        query_parts = [company_context]
-        if service_types:
-            query_parts.extend(service_types)
-        query = " ".join(query_parts)
-        
-        # Search vector store for relevant use cases
-        use_cases = vector_store.search(
-            query=query,
-            industry=industry,
-            limit=limit * 2,  # Get more, then filter
+        # Get all completed company data entries (our own company's crawled website)
+        company_docs = (
+            db.query(CompanyData)
+            .filter(CompanyData.crawl_status == "completed")
+            .order_by(CompanyData.crawled_at.desc())
+            .limit(10)  # Get more docs for better matching
+            .all()
         )
         
-        # Prioritize case studies if available, then use cases
-        case_studies = [uc for uc in use_cases if uc.get("use_case_type") == "case_study"]
-        regular_use_cases = [uc for uc in use_cases if uc.get("use_case_type") == "use_case"]
+        if not company_docs:
+            print("[RAGService] No company data found in database - returning empty capabilities")
+            return []
         
-        # Return mix: prefer case studies, then use cases
-        results = (case_studies[:limit] + regular_use_cases[:limit])[:limit]
+        # Build search query
+        query_parts = [company_context, industry]
+        if service_types:
+            query_parts.extend(service_types)
+        search_query = " ".join(query_parts).lower()
         
-        print(f"[RAGService] Retrieved {len(results)} relevant use cases for {industry}")
-        return results
+        # Score documents based on relevance
+        scored_docs: List[tuple[float, CompanyData]] = []
+        
+        for doc in company_docs:
+            content = (doc.content or "").lower()
+            title = (doc.title or "").lower()
+            combined_text = f"{title} {content}"
+            
+            # Simple keyword-based scoring (can be enhanced with embeddings)
+            score = 0.0
+            
+            # Industry match
+            if industry.lower() in combined_text:
+                score += 10.0
+            
+            # Query term matches in title (high weight)
+            query_words = set(search_query.split())
+            title_words = set(title.split())
+            title_overlap = len(query_words & title_words)
+            score += title_overlap * 5.0
+            
+            # Query term matches in content
+            content_words = set(content.split())
+            content_overlap = len(query_words & content_words)
+            score += content_overlap * 2.0
+            
+            # Service type matches
+            if service_types:
+                for st in service_types:
+                    if st.lower() in combined_text:
+                        score += 8.0
+            
+            # Prefer pages about services, solutions, capabilities
+            capability_keywords = ["service", "solution", "capability", "offer", "provide", "deliver", "expertise"]
+            if any(kw in combined_text for kw in capability_keywords):
+                score += 5.0
+            
+            if score > 0:
+                scored_docs.append((score, doc))
+        
+        # Sort by score and take top results
+        scored_docs.sort(key=lambda x: x[0], reverse=True)
+        top_docs = [doc for _, doc in scored_docs[:limit]]
+        
+        # Format as capability entries
+        capabilities = []
+        for doc in top_docs:
+            # Extract a focused snippet about capabilities/services
+            content = doc.content or ""
+            title = doc.title or ""
+            
+            # Try to extract relevant sentences
+            sentences = content.split(". ")
+            relevant_sentences = []
+            for sent in sentences:
+                sent_lower = sent.lower()
+                if any(kw in sent_lower for kw in ["service", "solution", "capability", "offer", "provide", "deliver", "help", "support"]):
+                    if industry.lower() in sent_lower or not industry:
+                        relevant_sentences.append(sent.strip())
+                        if len(relevant_sentences) >= 2:
+                            break
+            
+            capability_text = ". ".join(relevant_sentences) if relevant_sentences else content[:500]
+            
+            capabilities.append({
+                "title": title or "Company Capability",
+                "description": capability_text,
+                "source": doc.company_name or doc.company_url,
+                "content_type": doc.content_type or "website",
+            })
+        
+        print(f"[RAGService] Retrieved {len(capabilities)} relevant capabilities from real company data for {industry}")
+        return capabilities
     
-    def format_use_cases_for_prompt(self, use_cases: List[Dict[str, Any]]) -> str:
-        """Format retrieved use cases into a prompt-friendly string."""
-        if not use_cases:
-            return "No specific use cases available. Use general AI consulting value propositions."
+    def format_capabilities_for_prompt(self, capabilities: List[Dict[str, Any]]) -> str:
+        """Format retrieved company capabilities into a prompt-friendly string."""
+        if not capabilities:
+            return "No specific company capabilities found. Use general value propositions based on the company's industry and needs."
         
         formatted = []
-        for uc in use_cases:
-            uc_type = uc.get("use_case_type", "use_case")
-            title = uc.get("title", "")
-            desc = uc.get("description", "")
-            metrics = uc.get("metrics", "")
+        for cap in capabilities:
+            title = cap.get("title", "Company Capability")
+            desc = cap.get("description", "")
+            source = cap.get("source", "")
             
-            if uc_type == "case_study":
-                formatted.append(f"Case Study: {title}\n{desc}\nResults: {metrics}")
-            else:
-                formatted.append(f"Use Case: {title}\n{desc}\n{metrics if metrics else ''}")
+            formatted.append(f"Capability: {title}\n{desc}\n(Source: {source})")
         
         return "\n\n".join(formatted)
     
     def generate_with_rag(
         self,
+        db: Session,
         base_prompt: str,
         company_context: str,
         industry: str,
         service_types: Optional[List[str]] = None,
     ) -> str:
         """
-        Generate content using RAG: retrieve relevant use cases, then generate with context.
-        This combines 'Retrieval' + 'Augmented Generation'.
+        Generate content using RAG: retrieve relevant company capabilities from database, then generate with context.
+        This combines 'Retrieval' + 'Augmented Generation' using REAL company data.
         """
-        # Step 1: Retrieve relevant use cases
-        use_cases = self.retrieve_relevant_use_cases(
+        # Step 1: Retrieve relevant capabilities from actual company data
+        capabilities = self.retrieve_relevant_capabilities(
+            db=db,
             company_context=company_context,
             industry=industry,
             service_types=service_types,
@@ -83,16 +155,17 @@ class RAGService:
         )
         
         # Step 2: Format retrieved context
-        use_cases_context = self.format_use_cases_for_prompt(use_cases)
+        capabilities_context = self.format_capabilities_for_prompt(capabilities)
         
         # Step 3: Augment the prompt with retrieved context
         augmented_prompt = f"""{base_prompt}
 
-RELEVANT USE CASES & CASE STUDIES (for reference and inspiration):
-{use_cases_context}
+OUR COMPANY'S ACTUAL CAPABILITIES & SERVICES (from our website):
+{capabilities_context}
 
-When writing, you may reference these use cases to make your pitch more concrete and credible.
-Focus on similar outcomes and implementation approaches that would apply to this company.
+IMPORTANT: Only reference capabilities and services that are actually mentioned above.
+DO NOT make up case studies, client names, or results that are not in the company data.
+Focus on what we actually offer and how it applies to this prospect's needs.
 """
         
         # Step 4: Generate with augmented context

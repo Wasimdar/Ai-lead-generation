@@ -117,6 +117,7 @@ async def generate_email_endpoint(
             our_company_context=our_company_context,
             contact_block=contact_block,
             our_company_name=our_company_name,
+            db=db,  # Pass database session for RAG to access real company data
         )
         return email
     except Exception as e:

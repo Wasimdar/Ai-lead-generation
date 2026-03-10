@@ -50,150 +50,16 @@ class UseCase:
 
 
 class VectorStore:
-    """In-memory vector store for use cases and case studies with semantic search."""
+    """In-memory vector store for use cases and case studies with semantic search.
+    
+    NOTE: This is now deprecated in favor of using real CompanyData from the database.
+    The RAG service should query CompanyData directly instead of using dummy use cases.
+    """
     
     def __init__(self):
         self.use_cases: List[UseCase] = []
-        self._initialize_default_use_cases()
-    
-    def _initialize_default_use_cases(self):
-        """Initialize with industry-specific use cases and case studies."""
-        default_cases = [
-            # BFSI
-            UseCase(
-                id="uc-bfsi-1",
-                title="AI-Powered Fraud Detection",
-                description="Real-time transaction monitoring using ML models to detect fraudulent patterns and reduce false positives by 40%.",
-                industry="BFSI",
-                use_case_type="use_case",
-                metrics="40% reduction in fraud losses, 60% faster detection",
-                implementation_details="ML models analyze transaction patterns, user behavior, and geolocation data in real-time",
-            ),
-            UseCase(
-                id="cs-bfsi-1",
-                title="Meridian Financial Group - Fraud Detection Implementation",
-                description="Implemented AI fraud detection system processing 2M+ transactions daily, reducing fraud losses by $12M annually.",
-                industry="BFSI",
-                use_case_type="case_study",
-                metrics="$12M annual savings, 99.2% accuracy rate",
-                implementation_details="Deployed ensemble models with real-time scoring, integrated with existing core banking systems",
-            ),
-            UseCase(
-                id="uc-bfsi-2",
-                title="Intelligent Customer Service",
-                description="NLP-based chatbot handling 60% of customer queries automatically with human-like responses.",
-                industry="BFSI",
-                use_case_type="use_case",
-                metrics="60% query automation, 4.8/5 customer satisfaction",
-            ),
-            UseCase(
-                id="uc-bfsi-3",
-                title="Predictive Credit Scoring",
-                description="Alternative data-driven credit assessment using ML for better risk management and inclusion.",
-                industry="BFSI",
-                use_case_type="use_case",
-                metrics="25% improvement in approval accuracy, 15% reduction in defaults",
-            ),
-            
-            # Healthcare
-            UseCase(
-                id="uc-healthcare-1",
-                title="AI Diagnostic Assistance",
-                description="ML-powered diagnostic support reducing misdiagnosis rates by 30% and improving treatment outcomes.",
-                industry="Healthcare",
-                use_case_type="use_case",
-                metrics="30% reduction in misdiagnosis, 20% faster diagnosis time",
-                implementation_details="Computer vision for medical imaging analysis, NLP for symptom pattern matching",
-            ),
-            UseCase(
-                id="cs-healthcare-1",
-                title="NovaCare Health Systems - Diagnostic AI",
-                description="Deployed AI diagnostic assistant across 300+ hospitals, reducing diagnostic errors by 28% and improving patient outcomes.",
-                industry="Healthcare",
-                use_case_type="case_study",
-                metrics="28% error reduction, 15% faster diagnosis, deployed across 300+ facilities",
-            ),
-            UseCase(
-                id="uc-healthcare-2",
-                title="Patient Flow Optimization",
-                description="Predictive analytics for hospital resource allocation and wait time reduction.",
-                industry="Healthcare",
-                use_case_type="use_case",
-                metrics="35% reduction in wait times, 20% better bed utilization",
-            ),
-            
-            # Retail
-            UseCase(
-                id="uc-retail-1",
-                title="AI Product Recommendations",
-                description="Personalized recommendation engine boosting merchant conversion rates by 25% through behavioral analysis.",
-                industry="Retail",
-                use_case_type="use_case",
-                metrics="25% conversion increase, 40% higher average order value",
-            ),
-            UseCase(
-                id="cs-retail-1",
-                title="ShopStream Commerce - Recommendation Engine",
-                description="Implemented AI recommendation system for 10,000+ merchants, increasing average conversion by 28% and revenue by $45M annually.",
-                industry="Retail",
-                use_case_type="case_study",
-                metrics="28% conversion increase, $45M annual revenue boost",
-            ),
-            UseCase(
-                id="uc-retail-2",
-                title="Demand Forecasting",
-                description="ML-based inventory prediction reducing stockouts and overstock by 35%.",
-                industry="Retail",
-                use_case_type="use_case",
-                metrics="35% reduction in stockouts, 20% inventory cost reduction",
-            ),
-            
-            # Manufacturing
-            UseCase(
-                id="uc-manufacturing-1",
-                title="Computer Vision Quality Inspection",
-                description="Automated defect detection reducing manual inspection costs by 60% and improving quality consistency.",
-                industry="Manufacturing",
-                use_case_type="use_case",
-                metrics="60% cost reduction, 95% defect detection accuracy",
-            ),
-            UseCase(
-                id="cs-manufacturing-1",
-                title="Precision Manufacturing Co. - Quality AI",
-                description="Deployed computer vision quality inspection across 12 facilities, reducing inspection costs by $8M annually and improving defect detection to 97%.",
-                industry="Manufacturing",
-                use_case_type="case_study",
-                metrics="$8M annual savings, 97% detection accuracy, 12 facilities",
-            ),
-            UseCase(
-                id="uc-manufacturing-2",
-                title="Predictive Maintenance",
-                description="IoT + ML for equipment failure prediction, reducing downtime by 45%.",
-                industry="Manufacturing",
-                use_case_type="use_case",
-                metrics="45% downtime reduction, 30% maintenance cost savings",
-            ),
-            
-            # SaaS
-            UseCase(
-                id="uc-saas-1",
-                title="AI Workflow Automation",
-                description="Smart task routing and priority suggestions using NLP to improve team productivity.",
-                industry="SaaS",
-                use_case_type="use_case",
-                metrics="30% productivity increase, 50% reduction in manual task assignment",
-            ),
-            UseCase(
-                id="uc-saas-2",
-                title="Intelligent Customer Onboarding",
-                description="AI-powered onboarding flows reducing time-to-value by 40% for new customers.",
-                industry="SaaS",
-                use_case_type="use_case",
-                metrics="40% faster onboarding, 25% higher activation rate",
-            ),
-        ]
-        self.use_cases.extend(default_cases)
-        print(f"[VectorStore] Initialized with {len(self.use_cases)} use cases and case studies")
+        # Removed dummy use cases - now using real company data from database
+        print(f"[VectorStore] Initialized (no dummy use cases - using real CompanyData from database)")
     
     def add_use_case(self, use_case: UseCase):
         """Add a new use case to the store."""

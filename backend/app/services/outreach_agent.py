@@ -1,7 +1,9 @@
 import json
 import re
+from typing import Optional
+from sqlalchemy.orm import Session
 
-from app.services.ollama_service import query_ollama
+from app.services.ollama_service import query_ollama, ollama_service
 from app.services.rag_service import rag_service
 from app.schemas import OutreachRequest, EmailDraft, CompanyFitRequest, CompanyFitResponse
 
@@ -86,6 +88,7 @@ async def generate_outreach(
     our_company_context: str | None = None,
     contact_block: str | None = None,
     our_company_name: str | None = None,
+    db: Session | None = None,
 ) -> EmailDraft:
     """
     Use RAG + Ollama to generate a personalized outreach email.
@@ -152,24 +155,29 @@ AI opportunity angle (how AI can help and what gaps exist today):
 Write a highly relevant, *non-generic* email that:
 - Clearly references the prospect's situation and signals above
 - Explains, in concrete terms, how OUR company can help and what gaps we fill for them
-- References 1–2 relevant use cases or case-study-style outcomes (metrics, ROI) that match this lead
+- ONLY references capabilities, services, or solutions that are ACTUALLY mentioned in "Our company capabilities & proof points" above
+- DO NOT make up case studies, client names (like "NovaCare", "Meridian Financial", etc.), metrics, or results that are not explicitly in the company data
+- If no specific case studies are available, focus on general capabilities and how they apply to this prospect
 - Sounds credible (no buzzword soup, no fake promises) and senior (C-level friendly)
 - Ends with a clear {request.cta_style.lower()} that feels natural for this context.
-- Do NOT include placeholder tokens like "[Your Name]", "[Your Company Name]" or "[Your Contact Information]".
-- Write the body of the email up to and including the closing sentence, but do NOT add an email signature block; it will be appended separately.
+- Do NOT include ANY placeholder tokens like "[Your Name]", "[Your Company Name]", "[Phone Number]", "[Email Address]", "[Contact Information]", or any other bracketed placeholders.
+- Do NOT add a signature block, contact information, phone numbers, or email addresses in the body - these will be added automatically.
+- Write ONLY the email body content ending with "Best regards," or similar closing - nothing else.
 {_build_email_instructions(request.email_type)}
 
 Do NOT restate the JSON or bullet lists explicitly; synthesize them.
 Return only the email body, no extra commentary.
 """
 
-    # Use RAG: retrieve relevant use cases, then generate with augmented context
+    # Use RAG: retrieve relevant capabilities from real company data, then generate with augmented context
+    # Note: If db is not provided, RAG will return empty capabilities (graceful degradation)
     body = rag_service.generate_with_rag(
+        db=db,
         base_prompt=base_prompt,
         company_context=context,
         industry=request.industry,
         service_types=service_types,
-    )
+    ) if db else ollama_service.generate_text(base_prompt, max_tokens=800)
     body = (body or "").strip()
 
     # Some model outputs prepend a "Subject: ..." line inside the body.
@@ -200,24 +208,105 @@ Return only the email body, no extra commentary.
         "[Your Company Name]",
         "[Your Contact Information]",
         "[Your Name]",
+        "[Phone Number]",
+        "[Email Address]",
+        "[Phone]",
+        "[Email]",
+        "[Contact Information]",
+        "[Contact Details]",
         "Your Full Name",
         "Your Company Name",
         "Your Name",
+        "Phone Number",
+        "Email Address",
     ]
 
     # Remove explicit placeholder phrases (case-insensitive)
     for token in placeholder_tokens:
         body = re.sub(re.escape(token), "", body, flags=re.IGNORECASE)
 
-    # Also remove any generic bracketed "Your ...]" or "Our ...]" placeholder patterns
-    body = re.sub(r"\[\s*(Your|Our)\s+[^\]]*\]", "", body, flags=re.IGNORECASE)
+    # Also remove any generic bracketed placeholder patterns (Your/Our/Phone/Email/etc.)
+    body = re.sub(r"\[\s*(Your|Our|Phone|Email|Contact)\s+[^\]]*\]", "", body, flags=re.IGNORECASE)
+    
+    # Remove standalone placeholder lines (lines that are just placeholders)
+    body = re.sub(r"^\s*\[.*?\]\s*$", "", body, flags=re.IGNORECASE | re.MULTILINE)
 
+    # Remove any signature/contact blocks that the LLM might have generated
+    # This includes lines with "Phone:", "Email:", "Website:", job titles, etc.
+    # Split into lines and filter out signature-like lines
+    lines = body.split('\n')
+    cleaned_lines = []
+    in_signature_block = False
+    
+    for line in lines:
+        line_stripped = line.strip()
+        line_lower = line_stripped.lower()
+        
+        # Detect start of signature block (job titles, "Director of", etc.)
+        if any(title in line_lower for title in ['director of', 'manager of', 'head of', 'vp of', 'chief', 'president', 'ceo', 'cto', 'founder']):
+            in_signature_block = True
+            continue  # Skip job title lines
+        
+        # If we're in a signature block, skip contact info lines
+        if in_signature_block:
+            # Skip lines with contact patterns (Phone:, Email:, Website:, etc.)
+            if any(pattern in line_lower for pattern in ['phone:', 'email:', 'website:', 'contact:', 'tel:', 'mobile:']):
+                continue
+            # Reset if we hit a blank line (end of signature block)
+            if not line_stripped:
+                in_signature_block = False
+                continue
+            # Skip other lines in signature block
+            continue
+        
+        # Keep all other lines
+        cleaned_lines.append(line)
+    
+    body = '\n'.join(cleaned_lines)
+    
+    # Also remove any standalone contact lines that might have been missed
+    # (lines that are just "Phone: ..." or "Email: ..." without being in a signature block)
+    body_lines = body.split('\n')
+    final_lines = []
+    for line in body_lines:
+        line_stripped = line.strip()
+        line_lower = line_stripped.lower()
+        # Skip standalone contact info lines (but keep if they're part of normal text)
+        if re.match(r'^\s*(Phone|Email|Website|Contact|Tel|Mobile)\s*:\s*', line_stripped, re.IGNORECASE):
+            # Only skip if it's a standalone line (not part of a sentence)
+            if len(line_stripped.split()) <= 5:  # Short lines are likely signature lines
+                continue
+        final_lines.append(line)
+    
+    body = '\n'.join(final_lines)
+    
     # Collapse excessive blank lines that might be left behind
     body = re.sub(r"\n\s*\n\s*\n+", "\n\n", body).strip()
 
+    # Append our real contact block, ensuring it appears ONLY once at the bottom.
     contact_block = (contact_block or "").strip()
-    if contact_block and contact_block not in body:
-        body = f"{body}\n\n{contact_block}"
+    if contact_block:
+        # 1) Remove any lines in the body that exactly match lines from the contact block
+        #    (this strips any earlier signature that repeats our company name / phone / website).
+        contact_lines_norm = {
+            line.strip().lower()
+            for line in contact_block.split("\n")
+            if line.strip()
+        }
+        if contact_lines_norm:
+            body_lines = body.split("\n")
+            filtered_lines = [
+                line
+                for line in body_lines
+                if line.strip().lower() not in contact_lines_norm
+            ]
+            body = "\n".join(filtered_lines).strip()
+
+        # 2) Append the canonical contact block once at the end.
+        if body:
+            body = f"{body}\n\n{contact_block}"
+        else:
+            body = contact_block
 
     # Generate a dynamic subject line that matches the actual email content
     # and value proposition instead of a hard-coded template.
