@@ -206,6 +206,8 @@ export function EmailGenerator({
       setIsApproving(true);
       setErrorMessage(null);
       const response = await axios.post('http://localhost:8000/api/outreach/send', {
+        lead_id: undefined,
+        contact_email: recipientEmail || contactEmail || null,
         company_name: companyName,
         contact_name: safeContactName,
         subject: emailSubject,

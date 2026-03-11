@@ -141,6 +141,10 @@ const Outreach = () => {
 
       // 2) Auto-send (mark as sent) via backend
       const sendResponse = await axios.post('http://localhost:8000/api/outreach/send', {
+        // These Outreach Hub leads are company-level, not rows in backend `leads`,
+        // so we omit `lead_id` to avoid foreign-key violations.
+        lead_id: null,
+        contact_email: selectedLead.decisionMakers[0]?.email || null,
         company_name: selectedLead.companyName,
         contact_name: selectedLead.decisionMakers[0]?.name || 'Decision Maker',
         subject: draft.subject,
