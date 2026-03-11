@@ -15,5 +15,5 @@ celery_app = Celery(
 
 celery_app.conf.timezone = "UTC"
 
-# Ensure Celery knows about tasks defined in app/tasks.py and other modules
+# Discover and register tasks from app package (app/tasks.py, etc.)
 celery_app.autodiscover_tasks(["app"])

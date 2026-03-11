@@ -9,7 +9,9 @@ domain extraction, contact sanitisation, etc.
 import re
 import json
 from typing import TypedDict, List, Dict, Any
-from urllib.parse import urlparse
+
+from app.utils.domain import extract_domain as _extract_domain_impl
+from app.utils.contacts import is_placeholder_contact as _is_placeholder_contact_impl
 
 
 # ---------------------------------------------------------------------------
@@ -33,13 +35,7 @@ class BaseAgent:
     # ------------------------------------------------------------------
 
     def _extract_domain(self, website: str) -> str:
-        if not website:
-            return ""
-        try:
-            netloc = urlparse(website).netloc or website
-            return netloc.replace("www.", "").strip().lower()
-        except Exception:
-            return ""
+        return _extract_domain_impl(website)
 
     def _infer_email(self, name: str, domain: str) -> tuple[str, str]:
         """Return (email, pattern_description) using first.last@domain pattern."""
@@ -125,19 +121,7 @@ class BaseAgent:
     # ------------------------------------------------------------------
 
     def _is_placeholder_contact(self, name: str, email: str) -> bool:
-        name_l = (name or "").strip().lower()
-        email_l = (email or "").strip().lower()
-        placeholder_names = {
-            "john doe", "jane doe", "primary decision maker",
-            "contact person", "sample name",
-        }
-        if name_l in placeholder_names:
-            return True
-        if "john.doe@" in email_l or "jane.doe@" in email_l:
-            return True
-        if re.search(r"\b(doe|test|sample)\b", name_l):
-            return True
-        return False
+        return _is_placeholder_contact_impl(name, email)
 
     def _sanitize_decision_makers(
         self, decision_makers: List[Dict[str, Any]], idx: int

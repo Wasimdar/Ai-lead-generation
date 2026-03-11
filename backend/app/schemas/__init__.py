@@ -1,5 +1,29 @@
+"""
+Centralized Pydantic schemas for outreach, company-fit, and legacy discovery.
+All schema imports should use: from app.schemas import ...
+"""
 from pydantic import BaseModel
 from typing import List, Optional
+
+
+# Legacy schemas (used by deprecated services; kept for compatibility)
+class LeadSearchRequest(BaseModel):
+    industries: List[str]
+    geography: Optional[str] = None
+    company_size: Optional[str] = None
+    services: Optional[List[str]] = None
+
+
+class Company(BaseModel):
+    """Legacy company shape for discovery pipeline."""
+    name: str
+    industry: str
+    size: str
+    signals: List[str]
+    priority: str  # High, Medium, Exploratory
+    decision_makers: List[str]
+    contacts: List[str]
+    summary: str
 
 
 class OutreachRequest(BaseModel):

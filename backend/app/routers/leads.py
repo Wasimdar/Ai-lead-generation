@@ -2,9 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from typing import List, Optional
-from urllib.parse import urlparse
 import json
-import re
 from app.schemas.leads import (
     LeadDiscoveryRequest,
     LeadIntelligenceUpdateRequest,
@@ -36,6 +34,8 @@ from app.agents import ai_agents
 from app.services.news_service import news_service
 from app.services.vector_store import vector_store
 from app.services.feedback_service import feedback_bias_for_segment, record_feedback
+from app.utils.domain import extract_domain
+from app.utils.contacts import is_placeholder_contact
 from pydantic import BaseModel
 
 router = APIRouter()
@@ -45,45 +45,15 @@ router = APIRouter()
 # Shared utilities
 # ---------------------------------------------------------------------------
 
-def _extract_domain(website: str) -> str:
-    """
-    Normalize a raw website/url into a clean domain name, e.g.:
-      "https://www.example.com/about" -> "example.com"
-    """
-    if not website:
-        return ""
-    try:
-        parsed = urlparse(website if "://" in website else f"https://{website}")
-        host = (parsed.netloc or parsed.path).lower().strip()
-        if host.startswith("www."):
-            host = host[4:]
-        host = host.split("/", 1)[0]
-        return host
-    except Exception:
-        return website.strip().lower()
-
-
 def _canonical_company_name(comp_data: dict) -> str:
     """
     Derive a stable display name for a company.
     Prefers clean domain over raw search-result title.
     """
-    domain = _extract_domain((comp_data.get("website") or "").strip())
+    domain = extract_domain((comp_data.get("website") or "").strip())
     if domain:
         return domain
     return (comp_data.get("name") or "").strip()
-
-
-def _is_placeholder_contact(name: str, email: str) -> bool:
-    name_l = (name or "").strip().lower()
-    email_l = (email or "").strip().lower()
-    if name_l in {"john doe", "jane doe", "primary decision maker", "sample name"}:
-        return True
-    if "john.doe@" in email_l or "jane.doe@" in email_l:
-        return True
-    if re.search(r"\b(doe|test|sample)\b", name_l):
-        return True
-    return False
 
 
 def _safe_load(raw: str) -> list:
@@ -237,7 +207,7 @@ async def get_recent_leads(limit: int = 20, db: Session = Depends(get_db)):
         # Strip placeholder contacts from previously saved runs
         decision_makers = [
             d for d in decision_makers
-            if not _is_placeholder_contact(d.get("name", ""), d.get("email", ""))
+            if not is_placeholder_contact(d.get("name", ""), d.get("email", ""))
         ]
 
         # Fix any article-style names saved by old code
@@ -340,7 +310,7 @@ async def update_lead_intelligence(
     decision_makers = _safe_load(intel.decision_makers_json)
     decision_makers = [
         d for d in decision_makers
-        if not _is_placeholder_contact(d.get("name", ""), d.get("email", ""))
+        if not is_placeholder_contact(d.get("name", ""), d.get("email", ""))
     ]
 
     display_name = company.name or ""

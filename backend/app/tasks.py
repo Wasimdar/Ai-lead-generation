@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from app.celery_app import celery_app
 from app.utils.database import SessionLocal
 from app.services.email_service import get_email_sender
-from backend.app.models.leads import OutreachEmail
+from app.models.leads import OutreachEmail
 
 
 @celery_app.task
