@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from './client';
 import {
   Lead,
   PriorityLevel,
@@ -67,8 +67,6 @@ export interface ApiLeadStats {
   validated_leads: number;
 }
 
-const API_BASE = 'http://localhost:8000';
-
 const DEFAULT_PRIORITY: PriorityLevel = 'Medium';
 const DEFAULT_MQL_TAG: MQLTag = 'Warm Lead';
 
@@ -122,12 +120,12 @@ export function companyToLead(company: ApiLeadIntelligence): Lead {
 }
 
 export async function fetchCompaniesAsLeads(limit = 20): Promise<Lead[]> {
-  const res = await axios.get<ApiLeadIntelligence[]>(`${API_BASE}/api/leads/recent?limit=${limit}`);
+  const res = await apiClient.get<ApiLeadIntelligence[]>(`/api/leads/recent?limit=${limit}`);
   return res.data.map(companyToLead);
 }
 
 export async function fetchLeadStats(): Promise<DashboardStats> {
-  const res = await axios.get<ApiLeadStats>(`${API_BASE}/api/leads/stats`);
+  const res = await apiClient.get<ApiLeadStats>(`/api/leads/stats`);
   const data = res.data;
 
   return {
@@ -158,8 +156,8 @@ export async function updateLeadIntelligence(
   leadId: string,
   payload: UpdateLeadIntelligencePayload,
 ): Promise<Lead> {
-  const res = await axios.patch<ApiLeadIntelligence>(
-    `${API_BASE}/api/leads/${leadId}/intelligence`,
+  const res = await apiClient.patch<ApiLeadIntelligence>(
+    `/api/leads/${leadId}/intelligence`,
     payload,
   );
   return companyToLead(res.data);

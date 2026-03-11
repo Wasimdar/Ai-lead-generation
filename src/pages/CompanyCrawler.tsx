@@ -21,7 +21,7 @@ import {
   CheckSquare,
   Square
 } from 'lucide-react';
-import axios from 'axios';
+import { apiClient, getApiErrorMessage } from '@/api/client';
 import { cn } from '@/lib/utils';
 
 interface CrawledCompany {
@@ -91,7 +91,7 @@ const CompanyCrawler = () => {
     try {
       setIsLoadingCompanies(true);
       // Request a higher limit so we can show many crawled URLs at once
-      const response = await axios.get('http://localhost:8000/api/crawler/companies?limit=500');
+      const response = await apiClient.get('/api/crawler/companies?limit=500');
       setCrawledCompanies(response.data);
     } catch (error) {
       console.error('Error loading crawled companies:', error);
@@ -112,8 +112,8 @@ const CompanyCrawler = () => {
       setDiscoveredLinks([]);
       setSelectedUrls(new Set());
 
-      const response = await axios.post<DiscoverLinksResponse>(
-        'http://localhost:8000/api/crawler/discover',
+      const response = await apiClient.post<DiscoverLinksResponse>(
+        '/api/crawler/discover',
         {
           url: url.trim(),
           use_sitemap: true,
@@ -125,9 +125,7 @@ const CompanyCrawler = () => {
       setDiscoverySource(response.data.source);
       setCurrentPage(1);
     } catch (error: unknown) {
-      const errorMessage = axios.isAxiosError(error)
-        ? error.response?.data?.detail || error.message
-        : 'Failed to discover links';
+      const errorMessage = getApiErrorMessage(error, 'Failed to discover links');
       setCrawlError(errorMessage);
     } finally {
       setIsDiscovering(false);
@@ -156,7 +154,7 @@ const CompanyCrawler = () => {
         requestBody.selected_urls = Array.from(selectedUrls);
       }
 
-      const response = await axios.post('http://localhost:8000/api/crawler/crawl', requestBody);
+      const response = await apiClient.post('/api/crawler/crawl', requestBody);
 
       setCrawlResult(response.data);
       // Reload companies list
@@ -164,9 +162,7 @@ const CompanyCrawler = () => {
       // Clear selections after successful crawl
       setSelectedUrls(new Set());
     } catch (error: unknown) {
-      const errorMessage = axios.isAxiosError(error)
-        ? error.response?.data?.detail || error.message
-        : 'Failed to crawl URL';
+      const errorMessage = getApiErrorMessage(error, 'Failed to crawl URL');
       setCrawlError(errorMessage);
     } finally {
       setIsCrawling(false);
@@ -213,7 +209,7 @@ const CompanyCrawler = () => {
 
     try {
       setIsSearching(true);
-      const response = await axios.post('http://localhost:8000/api/crawler/search', {
+      const response = await apiClient.post('/api/crawler/search', {
         query: searchQuery.trim(),
         limit: 10,
         threshold: 0.5,
@@ -229,7 +225,7 @@ const CompanyCrawler = () => {
 
   const handleDelete = async (id: number) => {
     try {
-      await axios.delete(`http://localhost:8000/api/crawler/companies/${id}`);
+      await apiClient.delete(`/api/crawler/companies/${id}`);
       await loadCrawledCompanies();
     } catch (error) {
       console.error('Error deleting company:', error);

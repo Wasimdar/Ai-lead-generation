@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { IndustryResearch } from '@/components/research/IndustryResearch';
 import { RAGIndicator } from '@/components/agents/RAGIndicator';
-import axios from 'axios';
+import { apiClient } from '@/api/client';
 
 const priorityColors = {
   High: 'bg-priority-high/10 text-priority-high border-priority-high/20',
@@ -99,7 +99,7 @@ const LeadDetail = () => {
       try {
         setIsLoadingDm(true);
         setDmError(null);
-        const resp = await axios.post('http://localhost:8000/api/outreach/decision-makers', {
+        const resp = await apiClient.post('/api/outreach/decision-makers', {
           lead_company_name: lead.companyName,
           lead_industry: lead.industry,
           lead_description: lead.description,

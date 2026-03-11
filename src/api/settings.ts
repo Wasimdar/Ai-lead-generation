@@ -1,6 +1,4 @@
-import axios from 'axios';
-
-const API_BASE = 'http://localhost:8000';
+import { apiClient } from './client';
 
 export interface UserSettings {
     only_verified_sources: boolean;
@@ -29,25 +27,21 @@ export interface CRMVerifyResponse {
 }
 
 export async function fetchUserSettings(): Promise<UserSettings> {
-    console.log('[SettingsAPI] Fetching settings from:', `${API_BASE}/api/settings`);
-    const res = await axios.get<UserSettings>(`${API_BASE}/api/settings`);
+    const res = await apiClient.get<UserSettings>('/api/settings');
     return res.data;
 }
 
 export async function updateUserSettings(payload: Partial<UserSettings>): Promise<UserSettings> {
-    console.log('[SettingsAPI] Updating settings at:', `${API_BASE}/api/settings`, payload);
-    const res = await axios.post<UserSettings>(`${API_BASE}/api/settings`, payload);
+    const res = await apiClient.post<UserSettings>('/api/settings', payload);
     return res.data;
 }
 
 export async function verifyCRM(request: CRMVerifyRequest): Promise<CRMVerifyResponse> {
-    console.log('[SettingsAPI] Verifying CRM at:', `${API_BASE}/api/settings/crm/verify`, request);
-    const res = await axios.post<CRMVerifyResponse>(`${API_BASE}/api/settings/crm/verify`, request);
+    const res = await apiClient.post<CRMVerifyResponse>('/api/settings/crm/verify', request);
     return res.data;
 }
 
 export async function disconnectCRM(): Promise<CRMVerifyResponse> {
-    console.log('[SettingsAPI] Disconnecting CRM at:', `${API_BASE}/api/settings/crm/disconnect`);
-    const res = await axios.post<CRMVerifyResponse>(`${API_BASE}/api/settings/crm/disconnect`);
+    const res = await apiClient.post<CRMVerifyResponse>('/api/settings/crm/disconnect');
     return res.data;
 }

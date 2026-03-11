@@ -3,7 +3,7 @@ import { Newspaper, TrendingUp, Lightbulb, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import axios from 'axios';
+import { apiClient, getApiErrorMessage } from '@/api/client';
 
 interface IndustryResearchProps {
   industry: string;
@@ -42,14 +42,12 @@ export function IndustryResearch({ industry, companyName, website, description, 
       if (website) params.append('website', website);
       if (description) params.append('description', description);
 
-      const url = `http://localhost:8000/api/leads/industry-research/${encodeURIComponent(industry)}${params.toString() ? `?${params.toString()}` : ''}`;
+      const url = `/api/leads/industry-research/${encodeURIComponent(industry)}${params.toString() ? `?${params.toString()}` : ''}`;
 
-      const response = await axios.get<ResearchData>(url);
+      const response = await apiClient.get<ResearchData>(url);
       setResearch(response.data);
     } catch (err) {
-      const errorMessage = axios.isAxiosError(err)
-        ? err.response?.data?.detail || err.message
-        : 'Failed to load research';
+      const errorMessage = getApiErrorMessage(err, 'Failed to load research');
       setError(errorMessage);
     } finally {
       setIsLoading(false);

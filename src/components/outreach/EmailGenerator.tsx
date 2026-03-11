@@ -14,18 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import axios from 'axios';
-
-function getErrorDetail(error: unknown, fallback: string): string {
-  if (axios.isAxiosError(error)) {
-    const detail = (error.response?.data as { detail?: unknown } | undefined)?.detail;
-    if (typeof detail === 'string') return detail;
-    if (detail !== undefined) return JSON.stringify(detail);
-    return error.message || fallback;
-  }
-  if (error instanceof Error) return error.message;
-  return fallback;
-}
+import { apiClient, getApiErrorMessage } from '@/api/client';
 
 interface EmailContact {
   id: string;
@@ -136,7 +125,7 @@ export function EmailGenerator({
       setIsGenerating(true);
       setErrorMessage(null);
       setStatusMessage(null);
-      const response = await axios.post('http://localhost:8000/api/outreach/generate', {
+      const response = await apiClient.post('/api/outreach/generate', {
         company_name: companyName,
         contact_name: safeContactName,
         industry,
@@ -166,7 +155,7 @@ export function EmailGenerator({
       setGenerated(true);
       setEditing(false);
     } catch (error: unknown) {
-      setErrorMessage(getErrorDetail(error, 'Failed to generate email.'));
+      setErrorMessage(getApiErrorMessage(error, 'Failed to generate email.'));
     } finally {
       setIsGenerating(false);
     }
@@ -197,7 +186,7 @@ export function EmailGenerator({
       window.open(gmailComposeUrl, '_blank', 'noopener,noreferrer');
       setStatusMessage(`Opened Gmail compose for ${recipientEmail}.`);
     } catch (error: unknown) {
-      setErrorMessage(getErrorDetail(error, 'Failed to open Gmail compose.'));
+      setErrorMessage(getApiErrorMessage(error, 'Failed to open Gmail compose.'));
     }
   };
 
@@ -205,7 +194,7 @@ export function EmailGenerator({
     try {
       setIsApproving(true);
       setErrorMessage(null);
-      const response = await axios.post('http://localhost:8000/api/outreach/send', {
+      const response = await apiClient.post('/api/outreach/send', {
         lead_id: undefined,
         contact_email: recipientEmail || contactEmail || null,
         company_name: companyName,
@@ -215,7 +204,7 @@ export function EmailGenerator({
       });
       setStatusMessage(response.data.message || 'Email approved successfully.');
     } catch (error: unknown) {
-      setErrorMessage(getErrorDetail(error, 'Failed to approve email.'));
+      setErrorMessage(getApiErrorMessage(error, 'Failed to approve email.'));
     } finally {
       setIsApproving(false);
     }
@@ -228,7 +217,7 @@ export function EmailGenerator({
     try {
       setIsScheduling(true);
       setErrorMessage(null);
-      const response = await axios.post('http://localhost:8000/api/outreach/schedule', {
+      const response = await apiClient.post('/api/outreach/schedule', {
         company_name: companyName,
         contact_name: safeContactName,
         subject: emailSubject,
@@ -237,7 +226,7 @@ export function EmailGenerator({
       });
       setStatusMessage(response.data.message || 'Email scheduled successfully.');
     } catch (error: unknown) {
-      setErrorMessage(getErrorDetail(error, 'Failed to schedule email.'));
+      setErrorMessage(getApiErrorMessage(error, 'Failed to schedule email.'));
     } finally {
       setIsScheduling(false);
     }

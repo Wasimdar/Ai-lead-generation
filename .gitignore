@@ -7,11 +7,22 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Lock files - exclude from version control
+*.lock
+*.lockb
+package-lock.json
+bun.lock
+bun.lockb
+yarn.lock
+pnpm-lock.yaml
+poetry.lock
+Pipfile.lock
+
 node_modules
 dist
 dist-ssr
 *.local
-
+.cursorignore
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -24,3 +35,5 @@ dist-ssr
 *.sw?
 __pycache__
 backend/app/routers/__pycache__
+AI_BEST_PRACTICES.md
+REFACTORING_GUIDE.md

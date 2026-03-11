@@ -18,7 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { industries, geographies, companySizes, serviceTypes } from '@/data/constants';
-import axios from 'axios';
+import { apiClient, getApiErrorMessage } from '@/api/client';
 
 const LeadDiscovery = () => {
   const phaseOneIndustries = industries.filter((i) =>
@@ -119,7 +119,7 @@ const LeadDiscovery = () => {
       setCurrentStep('mining');
       setCompletedSteps([]);
 
-      const response = await axios.post('http://localhost:8000/api/leads/discover', {
+      const response = await apiClient.post('/api/leads/discover', {
         industry: filters.industries[0] || 'BFSI',
         geography: filters.geographies.length ? filters.geographies.join(', ') : 'United States',
         size: filters.companySizes[0] || 'Mid-Market',
@@ -258,12 +258,7 @@ const LeadDiscovery = () => {
       );
     } catch (error: unknown) {
       console.error('Error fetching leads:', error);
-      const detail = axios.isAxiosError(error)
-        ? ((error.response?.data as { detail?: unknown } | undefined)?.detail || error.message)
-        : error instanceof Error
-          ? error.message
-          : 'Unknown error while contacting discovery API.';
-      setError(typeof detail === 'string' ? detail : JSON.stringify(detail));
+      setError(getApiErrorMessage(error, 'Unknown error while contacting discovery API.'));
       setCurrentStep('');
       setCompletedSteps([]);
     } finally {

@@ -10,19 +10,8 @@ import { RAGIndicator } from '@/components/agents/RAGIndicator';
 import { IndustryResearch } from '@/components/research/IndustryResearch';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import axios from 'axios';
+import { apiClient, getApiErrorMessage } from '@/api/client';
 import { fetchCompaniesAsLeads } from '@/api/leads';
-
-function getErrorMessage(error: unknown, fallback: string): string {
-  if (axios.isAxiosError(error)) {
-    const detail = (error.response?.data as { detail?: unknown } | undefined)?.detail;
-    if (typeof detail === 'string') return detail;
-    if (detail !== undefined) return JSON.stringify(detail);
-    return error.message || fallback;
-  }
-  if (error instanceof Error) return error.message;
-  return fallback;
-}
 
 const Outreach = () => {
   const [leads, setLeads] = useState<Lead[]>([]);
@@ -66,7 +55,7 @@ const Outreach = () => {
     if (!selectedLead) return;
     try {
       setAutomationError(null);
-      const response = await axios.post('http://localhost:8000/api/outreach/follow-up-strategy', {
+      const response = await apiClient.post('/api/outreach/follow-up-strategy', {
         company_name: selectedLead.companyName,
         contact_name: selectedLead.decisionMakers[0]?.name || 'Decision Maker',
         subject: `Follow-up for ${selectedLead.companyName}`,
@@ -74,7 +63,7 @@ const Outreach = () => {
       });
       setAutomationMessage(response.data.message);
     } catch (error: unknown) {
-      setAutomationError(getErrorMessage(error, 'Follow-up generation failed.'));
+      setAutomationError(getApiErrorMessage(error, 'Follow-up generation failed.'));
     }
   };
 
@@ -83,14 +72,14 @@ const Outreach = () => {
     if (!reply) return;
     try {
       setAutomationError(null);
-      const response = await axios.post('http://localhost:8000/api/outreach/reply-sentiment', {
+      const response = await apiClient.post('/api/outreach/reply-sentiment', {
         reply_text: reply,
       });
       setAutomationMessage(
         `Sentiment: ${response.data.sentiment} (${response.data.confidence}%) - ${response.data.rationale}`,
       );
     } catch (error: unknown) {
-      setAutomationError(getErrorMessage(error, 'Sentiment analysis failed.'));
+      setAutomationError(getApiErrorMessage(error, 'Sentiment analysis failed.'));
     }
   };
 
@@ -98,7 +87,7 @@ const Outreach = () => {
     if (!selectedLead) return;
     try {
       setAutomationError(null);
-      const response = await axios.post('http://localhost:8000/api/outreach/export-crm', {
+      const response = await apiClient.post('/api/outreach/export-crm', {
         company_name: selectedLead.companyName,
         contact_name: selectedLead.decisionMakers[0]?.name || 'Decision Maker',
         contact_email: selectedLead.decisionMakers[0]?.email || null,
@@ -109,7 +98,7 @@ const Outreach = () => {
       });
       setAutomationMessage(response.data.message);
     } catch (error: unknown) {
-      setAutomationError(getErrorMessage(error, 'CRM export failed.'));
+      setAutomationError(getApiErrorMessage(error, 'CRM export failed.'));
     }
   };
 
@@ -121,7 +110,7 @@ const Outreach = () => {
       setIsAutoSending(true);
 
       // 1) Generate a tailored email based on lead + our company data
-      const generateResponse = await axios.post('http://localhost:8000/api/outreach/generate', {
+      const generateResponse = await apiClient.post('/api/outreach/generate', {
         company_name: selectedLead.companyName,
         contact_name: selectedLead.decisionMakers[0]?.name || selectedLead.decisionMakers[0]?.role || 'Decision Maker',
         industry: selectedLead.industry,
@@ -140,7 +129,7 @@ const Outreach = () => {
       const draft = generateResponse.data as { subject: string; body: string };
 
       // 2) Auto-send (mark as sent) via backend
-      const sendResponse = await axios.post('http://localhost:8000/api/outreach/send', {
+      const sendResponse = await apiClient.post('/api/outreach/send', {
         // These Outreach Hub leads are company-level, not rows in backend `leads`,
         // so we omit `lead_id` to avoid foreign-key violations.
         lead_id: null,
@@ -153,7 +142,7 @@ const Outreach = () => {
 
       setAutomationMessage(sendResponse.data.message || 'Email generated and marked as sent.');
     } catch (error: unknown) {
-      setAutomationError(getErrorMessage(error, 'Auto-send failed.'));
+      setAutomationError(getApiErrorMessage(error, 'Auto-send failed.'));
     } finally {
       setIsAutoSending(false);
     }
@@ -164,7 +153,7 @@ const Outreach = () => {
     try {
       setCompanyFitError(null);
       setIsLoadingCompanyFit(true);
-      const response = await axios.post('http://localhost:8000/api/outreach/company-fit', {
+      const response = await apiClient.post('/api/outreach/company-fit', {
         lead_company_name: selectedLead.companyName,
         lead_industry: selectedLead.industry,
         lead_description: selectedLead.description,
@@ -172,7 +161,7 @@ const Outreach = () => {
       });
       setCompanyFit(response.data);
     } catch (error: unknown) {
-      setCompanyFitError(getErrorMessage(error, 'Company-fit analysis failed.'));
+      setCompanyFitError(getApiErrorMessage(error, 'Company-fit analysis failed.'));
     } finally {
       setIsLoadingCompanyFit(false);
     }
@@ -379,10 +368,10 @@ const Outreach = () => {
                   {companyFitError && (
                     <p className="text-xs text-destructive">{companyFitError}</p>
                   )}
-                  {companyFit ? (
+                {companyFit ? (
                     <div className="space-y-2 text-sm">
                       <p className="text-foreground">{companyFit.fit_summary}</p>
-                      {companyFit.decision_maker_roles.length > 0 && (
+                    {(companyFit.decision_maker_roles?.length ?? 0) > 0 && (
                         <div className="space-y-1">
                           <p className="text-xs font-medium text-muted-foreground">
                             Recommended Decision-Maker Roles
@@ -397,7 +386,7 @@ const Outreach = () => {
                           )}
                         </div>
                       )}
-                      {companyFit.alignment_points.length > 0 && (
+                      {(companyFit.alignment_points?.length ?? 0) > 0 && (
                         <div className="space-y-1">
                           <p className="text-xs font-medium text-muted-foreground">Key Alignment Points</p>
                           <ul className="list-disc list-inside text-xs text-foreground space-y-0.5">
@@ -407,7 +396,7 @@ const Outreach = () => {
                           </ul>
                         </div>
                       )}
-                      {companyFit.suggested_use_cases.length > 0 && (
+                      {(companyFit.suggested_use_cases?.length ?? 0) > 0 && (
                         <div className="space-y-1">
                           <p className="text-xs font-medium text-muted-foreground">Suggested Use Cases</p>
                           <ul className="list-disc list-inside text-xs text-foreground space-y-0.5">
