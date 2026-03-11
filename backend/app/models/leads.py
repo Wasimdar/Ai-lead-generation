@@ -43,11 +43,12 @@ class OutreachEmail(Base):
     __tablename__ = "outreach_emails"
 
     id = Column(Integer, primary_key=True, index=True)
-    lead_id = Column(Integer, ForeignKey("leads.id"))
+    lead_id = Column(Integer, ForeignKey("leads.id"), nullable=True)
     subject = Column(String)
     body = Column(Text)
-    sent_at = Column(DateTime)
-    status = Column(String, default="draft")  # draft, sent, opened, replied
+    sent_at = Column(DateTime, nullable=True)
+    scheduled_at = Column(DateTime, nullable=True)
+    status = Column(String, default="draft")  # draft, scheduled, sent, opened, replied
 
     lead = relationship("Lead", back_populates="outreach_emails")
 
@@ -69,3 +70,36 @@ class CompanyIntelligence(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     company = relationship("Company", back_populates="intelligence")
+
+
+class DiscoveryJob(Base):
+    """
+    Background discovery job used by Celery.
+
+    Stores the original request, current status, and the serialized
+    LeadIntelligence-style results so the frontend can poll safely.
+    """
+
+    __tablename__ = "discovery_jobs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    status = Column(String, default="pending")  # pending, running, completed, failed
+    request_json = Column(Text)  # Original LeadDiscoveryRequest as JSON string
+    result_json = Column(Text, nullable=True)  # JSON list of leads in API shape
+    error = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+class LeadFeedback(Base):
+    """
+    Human-in-the-loop feedback events for discovered leads.
+    Used to let AI learn from which leads were validated, edited, or rejected.
+    """
+
+    __tablename__ = "lead_feedback"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id"), index=True)
+    event_type = Column(String)  # e.g. "validated", "rejected", "edited"
+    context = Column(Text)  # free-form JSON/text snapshot of the lead at feedback time
+    created_at = Column(DateTime, default=datetime.utcnow)

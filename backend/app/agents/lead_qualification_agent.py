@@ -59,20 +59,30 @@ class LeadQualificationAgent(BaseAgent):
         intent_signal: str,
         strict_sources_only: bool,
     ) -> Dict[str, Any]:
-        prompt = f"""You are an AI sales research analyst specialising in automation opportunities.
+        prompt = f"""You are a senior **research analyst + sales assistant** specialising in AI and automation-led transformation.
+
+Your job is NOT to dump raw data. Your job is to think like:
+- A market researcher (what is really going on at this company?)
+- A sales strategist (is this worth an AE's time right now, and why?)
 
 Company name: {name}
-Context: {snippet}
-Industry automation focus: {", ".join(service_types) if service_types else "Business process automation"}
-Intent signal preference: {intent_signal}
+Public context snippet (from web search): {snippet}
+Focus of our services: {", ".join(service_types) if service_types else "Business process automation"}
+Preferred intent signal: {intent_signal}
 Public-sources-only mode: {"enabled" if strict_sources_only else "disabled"}
 
-Assess this company as a B2B automation prospect. Return ONLY a JSON object:
+TASK:
+1. Decide how strong this company looks as a realistic AI / automation prospect **based ONLY on the public context**.
+2. Pull out 2–4 concrete buying signals (hiring, expansion, technology investments, operational pain, etc.).
+3. Infer 1–3 likely senior stakeholder profiles (roles/departments) that would care about these AI/automation initiatives.
+4. Propose 2–3 specific AI / automation use-cases that our firm could plausibly help with, grounded in their business model.
+
+Return ONLY a JSON object:
 {{
   "priority": "High" | "Medium" | "Exploratory",
   "mql_score": number,
   "mql_tag": "Cold Lead" | "Warm Lead" | "High-Intent Prospect",
-  "outreach_angle": string,
+  "outreach_angle": "1–2 sentence, highly specific angle that an AE can use in a first email, tied to this company’s situation.",
   "signals": [
     {{"id": "s1", "type": "hiring|announcement|expansion|funding|news", "title": string, "description": string, "source": string, "date": string, "strength": "strong|moderate|weak"}}
   ],
@@ -85,9 +95,11 @@ Assess this company as a B2B automation prospect. Return ONLY a JSON object:
 }}
 
 Rules:
-- Do NOT invent names. Leave name empty if unknown; provide role only.
-- Outreach angle must be specific to this company's business, not generic.
-- Only return valid JSON, no explanation.
+- Think like a human analyst + salesperson: be concise but sharp, not generic.
+- Do NOT invent person names. Leave name empty if unknown; provide role only.
+- Outreach angle must be specific to this company's business and the signals you saw, never generic.
+- Use only information that could reasonably come from public web research; do not hallucinate internal data.
+- Only return valid JSON, no surrounding text, markdown, or comments.
 """
         raw = ollama_service.generate_text(prompt)
 

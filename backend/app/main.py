@@ -1,10 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import leads, outreach, crawler
+from app.routers import leads, outreach, crawler, settings as settings_router
 from app.config import settings
 from app.utils.database import Base, engine, SessionLocal
-from app.models import leads as leads_models  # ensure models are imported for metadata
-from app.models import company_data  # ensure company_data models are imported
+from app.models import leads as leads_models
+from app.models import company_data
+from app.models import settings as settings_models
 
 app = FastAPI(title="AI Lead Mining & Outreach API", version="1.0.0")
 
@@ -39,6 +40,7 @@ def on_startup():
 app.include_router(leads.router, prefix="/api/leads", tags=["leads"])
 app.include_router(outreach.router, prefix="/api/outreach", tags=["outreach"])
 app.include_router(crawler.router, prefix="/api/crawler", tags=["crawler"])
+app.include_router(settings_router.router, prefix="/api/settings", tags=["settings"])
 
 @app.get("/")
 async def root():

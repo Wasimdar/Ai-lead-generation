@@ -24,9 +24,13 @@ from app.services.outreach_agent import (
     analyze_company_fit,
     analyze_decision_makers,
 )
+from app.services.ollama_service import query_ollama
+from app.services.email_service import get_email_sender
+from app.services.crm_service import get_crm_client
 from app.services.linkedin_service import linkedin_service
 from app.utils.database import get_db
 from app.models.company_data import CompanyData
+from app.models.leads import OutreachEmail as OutreachEmailModel
 
 router = APIRouter()
 
@@ -131,7 +135,10 @@ async def generate_email_endpoint(
 
 
 @router.post("/send", response_model=OutreachActionResponse)
-async def send_email_endpoint(request: OutreachActionRequest):
+async def send_email_endpoint(
+    request: OutreachActionRequest,
+    db: Session = Depends(get_db),
+):
     """
     Approve & send action endpoint.
     For now this records action via logs and returns success response.
@@ -139,8 +146,24 @@ async def send_email_endpoint(request: OutreachActionRequest):
     try:
         print(
             f"[Outreach] SEND requested for company='{request.company_name}', "
-            f"contact='{request.contact_name}', subject='{request.subject[:80]}'"
+            f"contact='{request.contact_name}', subject='{request.subject[:80]}', "
+            f"email='{request.contact_email or 'n/a'}'"
         )
+        # Persist a record of the "sent" email for auditing and reporting.
+        lead_id = request.lead_id if request.lead_id and request.lead_id > 0 else None
+        outreach_email = OutreachEmailModel(
+            lead_id=lead_id,
+            subject=request.subject,
+            body=request.body,
+            status="sent",
+        )
+        db.add(outreach_email)
+        db.commit()
+
+        # Optionally send a real email if email sending is configured.
+        if request.contact_email:
+            sender = get_email_sender()
+            sender.send(request.contact_email, request.subject, request.body)
         return OutreachActionResponse(
             status="sent",
             message="Email approved and marked as sent.",
@@ -150,7 +173,10 @@ async def send_email_endpoint(request: OutreachActionRequest):
 
 
 @router.post("/schedule", response_model=OutreachActionResponse)
-async def schedule_email_endpoint(request: OutreachActionRequest):
+async def schedule_email_endpoint(
+    request: OutreachActionRequest,
+    db: Session = Depends(get_db),
+):
     """
     Schedule action endpoint.
     For now this records action via logs and returns success response.
@@ -160,6 +186,16 @@ async def schedule_email_endpoint(request: OutreachActionRequest):
             f"[Outreach] SCHEDULE requested for company='{request.company_name}', "
             f"contact='{request.contact_name}', scheduled_at='{request.scheduled_at}'"
         )
+        lead_id = request.lead_id if request.lead_id and request.lead_id > 0 else None
+        outreach_email = OutreachEmailModel(
+            lead_id=lead_id,
+            subject=request.subject,
+            body=request.body,
+            scheduled_at=request.scheduled_at,
+            status="scheduled",
+        )
+        db.add(outreach_email)
+        db.commit()
         return OutreachActionResponse(
             status="scheduled",
             message="Email scheduled successfully.",
@@ -267,7 +303,11 @@ async def export_crm_endpoint(request: CRMExportRequest):
             print(f"[Outreach] LinkedIn enrichment: {linkedin_data.get('linkedin_url')}")
         
         exported_fields = list(crm_data.keys())
-        
+
+        # Optionally push to a live CRM if configured.
+        crm_client = get_crm_client()
+        crm_client.upsert_contact(crm_data)
+
         return CRMExportResponse(
             status="exported",
             message=f"Lead exported to CRM successfully. CSV format: {len(csv_content)} bytes. LinkedIn enriched: {linkedin_data is not None}",
@@ -276,6 +316,62 @@ async def export_crm_endpoint(request: CRMExportRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
+@router.post("/nurture-sequence")
+async def nurture_sequence_endpoint(request: OutreachActionRequest):
+    """
+    Generate a simple lead-nurturing email sequence (top-of-funnel automation).
+
+    Uses the same context as outreach (company + contact + subject/body) and returns
+    3–5 touchpoints with timing and CTA suggestions.
+    """
+    prompt = f"""
+You are a senior B2B sales strategist specialising in AI consulting services.
+
+Design a short **email nurturing sequence** (3–5 touches) for this lead:
+- Company: {request.company_name}
+- Contact: {request.contact_name}
+- Initial subject: {request.subject}
+- Initial email body:
+\"\"\"{request.body[:2500]}\"\"\"
+
+Return ONLY valid JSON in this shape:
+{{
+  "sequence": [
+    {{
+      "step": 1,
+      "day_offset": 0,
+      "purpose": "Initial outreach",
+      "summary": "What this email is trying to achieve in 1–2 sentences",
+      "suggested_cta": "Short CTA line for this step"
+    }},
+    {{
+      "step": 2,
+      "day_offset": 3,
+      "purpose": "Follow-up with new angle",
+      "summary": "...",
+      "suggested_cta": "..."
+    }}
+  ]
+}}
+Do not include any explanation or markdown, just the JSON object.
+"""
+    try:
+        raw = query_ollama(prompt, max_tokens=600).strip()
+        # Basic fence stripping if model wraps JSON
+        if raw.startswith("```"):
+            parts = raw.split("```")
+            if len(parts) >= 2:
+                raw = parts[1]
+        import json as _json
+
+        data = _json.loads(raw)
+        return data
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Nurture sequence generation failed: {str(e)}",
+        )
 
 @router.post("/company-fit", response_model=CompanyFitResponse)
 async def company_fit_endpoint(

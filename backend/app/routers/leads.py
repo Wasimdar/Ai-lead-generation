@@ -23,6 +23,7 @@ from app.models.leads import (
     Lead as LeadModel,
     OutreachEmail as OutreachEmailModel,
     CompanyIntelligence as CompanyIntelligenceModel,
+    DiscoveryJob as DiscoveryJobModel,
 )
 from app.utils.database import get_db
 
@@ -34,6 +35,7 @@ from app.agents import ai_agents
 
 from app.services.news_service import news_service
 from app.services.vector_store import vector_store
+from app.services.feedback_service import feedback_bias_for_segment, record_feedback
 from pydantic import BaseModel
 
 router = APIRouter()
@@ -159,12 +161,19 @@ async def discover_leads(
         db.commit()
         db.refresh(company)
 
+        # Compute a small bias based on historical feedback for this segment
+        feedback_bias = feedback_bias_for_segment(
+            db, industry=request.industry, size=request.size
+        )
+        base_mql = float(intel.get("mql_score", 70.0))
+        adjusted_mql = max(0.0, min(100.0, base_mql + feedback_bias))
+
         # Persist intelligence
         intelligence = CompanyIntelligenceModel(
             company_id=company.id,
             priority=intel.get("priority", "Medium"),
             status="New",
-            mql_score=float(intel.get("mql_score", 70.0)),
+            mql_score=adjusted_mql,
             mql_tag=intel.get("mql_tag", "Warm Lead"),
             outreach_angle=intel.get(
                 "outreach_angle",
@@ -188,7 +197,7 @@ async def discover_leads(
                 description=company.description,
                 priority=intel.get("priority", "Medium"),
                 status="New",
-                mql_score=float(intel.get("mql_score", 70.0)),
+                mql_score=adjusted_mql,
                 mql_tag=intel.get("mql_tag", "Warm Lead"),
                 outreach_angle=intel.get(
                     "outreach_angle",
@@ -292,9 +301,12 @@ async def update_lead_intelligence(
         company.description = request.description
     if request.priority is not None:
         intel.priority = request.priority
+    feedback_event_type = None
     if request.status is not None:
+        old_status = intel.status
         intel.status = request.status
         if request.status == "Validated":
+            feedback_event_type = "validated"
             try:
                 news_service.get_company_research_summary(
                     company_name=company.name,
@@ -305,10 +317,25 @@ async def update_lead_intelligence(
                 print(f"[LeadUpdate] Triggered research for validated lead: {company.name}")
             except Exception as e:
                 print(f"[LeadUpdate] Failed to trigger research: {e}")
+        elif request.status == "Rejected":
+            feedback_event_type = "rejected"
+
+    # If the user changed core descriptive fields without explicitly validating/rejecting,
+    # treat this as an "edited" feedback event.
+    if feedback_event_type is None and (
+        request.company_name is not None
+        or request.description is not None
+        or request.priority is not None
+    ):
+        feedback_event_type = "edited"
 
     db.commit()
     db.refresh(company)
     db.refresh(intel)
+
+    # Record feedback snapshot for learning purposes.
+    if feedback_event_type is not None:
+        record_feedback(db, company, intel, feedback_event_type)  # type: ignore[arg-type]
 
     decision_makers = _safe_load(intel.decision_makers_json)
     decision_makers = [

@@ -48,6 +48,9 @@ class OutreachActionRequest(BaseModel):
     contact_name: str
     subject: str
     body: str
+    # Optional metadata for automation:
+    lead_id: Optional[int] = None
+    contact_email: Optional[str] = None
     scheduled_at: Optional[str] = None
 
 
