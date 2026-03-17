@@ -2,7 +2,7 @@
 Centralized Pydantic schemas for outreach, company-fit, and legacy discovery.
 All schema imports should use: from app.schemas import ...
 """
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import List, Optional
 
 
@@ -82,12 +82,26 @@ class CRMExportRequest(BaseModel):
     mql_score: int
     qualification_tag: str
     outreach_angle: Optional[str] = None
+    geography: Optional[str] = None  # Country/region from lead
+    phone: Optional[str] = None
+    website: Optional[str] = None
+    city: Optional[str] = None
+
+    @field_validator("mql_score", mode="before")
+    @classmethod
+    def coerce_mql_score(cls, v):
+        """Accept float from frontend (e.g. 78.57) and round to int."""
+        if isinstance(v, (int, float)):
+            return int(round(v))
+        return v
 
 
 class CRMExportResponse(BaseModel):
-    status: str
+    status: str  # 'exported' | 'saved_locally' | 'error'
     message: str
     exported_fields: List[str]
+    crm_connected: bool = False
+    crm_platform: Optional[str] = None  # e.g. 'hubspot', 'pipedrive'
 
 
 class CompanyFitRequest(BaseModel):

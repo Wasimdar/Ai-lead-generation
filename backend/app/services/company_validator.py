@@ -152,25 +152,120 @@ class CompanyValidator:
             print(f"[CompanyValidator] Fetch failed for {url}: {e}")
             return None
 
+    # Generic page-name tokens that should never be used as company names
+    _GENERIC_NAMES = frozenset({
+        "home", "homepage", "welcome", "index", "main", "default",
+        "page", "site", "web", "untitled", "about", "about us",
+        "contact", "contact us", "services", "products", "news",
+        "blog", "login", "sign in", "register",
+    })
+
+    # English filler words that indicate a string is a sentence/tagline, not a company name
+    _SENTENCE_WORDS = frozenset({
+        "a", "an", "the", "is", "are", "was", "we", "our", "us", "to",
+        "of", "and", "for", "in", "on", "at", "with", "by", "this",
+        "that", "plans", "insurance", "solutions", "pioneer", "leader",
+        "dedicated", "providing", "helping", "delivering","group", "technologies", "solutions", "health",
+    })
+
     # --- Step 3: Name extraction ---
 
-    def _extract_name(self, html: str) -> Optional[str]:
+    @staticmethod
+    def _looks_like_sentence(name: str) -> bool:
+        """Return True if the string looks like a tagline/description rather than a company name."""
+        # Strip "Welcome to " prefix first
+        cleaned = re.sub(r"^welcome\s+to\s+", "", name.strip(), flags=re.IGNORECASE)
+        words = cleaned.lower().split()
+        if len(words) >= 5:
+            # More than 4 words → probably a sentence
+            return True
+        if len(words) >= 3:
+            # 3–4 word string: check if majority are filler/descriptive words
+            filler_count = sum(1 for w in words if w in CompanyValidator._SENTENCE_WORDS)
+            return filler_count >= 2
+        return False
+
+    @classmethod
+    def _sanitize_name(cls, raw: str) -> Optional[str]:
+        """
+        Clean a raw string into a usable company name.
+        - Strip 'Welcome to ' prefix
+        - Take part before ':' when the right side is a tagline
+        - Reject sentences/descriptions
+        - Reject generic page tokens
+        """
+        name = raw.strip()
+
+        # Strip "Welcome to " prefix
+        name = re.sub(r"^welcome\s+to\s+", "", name, flags=re.IGNORECASE).strip()
+
+        # Split on ':' separator — take part before ':' if right side has 2+ words
+        if ":" in name:
+            left, _, right = name.partition(":")
+            if len(right.strip().split()) >= 2:
+                name = left.strip()
+
+        if not name or len(name) <= 2 or len(name) >= 80:
+            return None
+        if name.lower() in cls._GENERIC_NAMES:
+            return None
+        if cls._looks_like_sentence(name):
+            return None
+        return name
+
+    def _best_name_from_parts(self, parts: list) -> Optional[str]:
+        """
+        Pick the best company-name segment from title/og:title splits.
+        Sanitizes each part, then prefers the shortest clean candidate
+        (shortest proper name is usually the brand, e.g. 'McKesson' over 'McKesson Canada Welcome').
+        """
+        candidates = []
+        for p in parts:
+            cleaned = self._sanitize_name(p)
+            if cleaned:
+                candidates.append(cleaned)
+        if not candidates:
+            return None
+        # Prefer shorter names — less likely to be taglines
+        return min(candidates, key=len)
+
+    def _extract_name(self, html: str, domain: str="") -> Optional[str]:
         try:
             soup = BeautifulSoup(html, "html.parser")
+
+            # og:site_name is the most reliable — take it directly
+            el = soup.find("meta", {"property": "og:site_name"})
+            if el and el.get("content", "").strip():
+                name = self._sanitize_name(el["content"])
+                if name:
+                    return name
+
+            # og:title and application-name: split on separators, sanitize, pick best
             for tag, attr in [
-                ("meta", {"property": "og:site_name"}),
                 ("meta", {"property": "og:title"}),
                 ("meta", {"name": "application-name"}),
             ]:
                 el = soup.find(tag, attr)
                 if el and el.get("content", "").strip():
-                    name = re.split(r"\s*[|\-–—]\s*", el["content"])[0].strip()
-                    if 2 < len(name) < 80:
+                    parts = [p.strip() for p in re.split(r"\s*[|\-–—]\s*", el["content"]) if p.strip()]
+                    name = self._best_name_from_parts(parts)
+                    if name:
                         return name
-            if soup.title:
-                parts = [p.strip() for p in re.split(r"\s*[|\-–—]\s*", soup.title.text) if p.strip() and len(p.strip()) > 2]
-                if parts:
-                    return min(parts, key=len)
+
+            # <title> tag fallback: split on separators, sanitize, pick best
+            if soup.title and soup.title.text:
+                parts = [p.strip() for p in re.split(r"\s*[|\-–—]\s*", soup.title.text) if p.strip()]
+                name = self._best_name_from_parts(parts)
+                if name:
+                    return name
+
+            if domain:
+                    brand = domain.split(".")[0]  # "mckesson" from "mckesson.ca"
+                    name = brand.replace("-", " ").title()  # "Mckesson"
+                    if name and name.lower() not in self._GENERIC_NAMES:
+                        return name
+            return None
+            # <h1> tag fallback: take text directly
         except Exception:
             pass
         return None

@@ -1,6 +1,7 @@
 """Follow-up, sentiment, CRM export, and nurture sequence endpoints."""
 import json as _json
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
 from app.schemas import (
     OutreachActionRequest,
@@ -11,12 +12,14 @@ from app.schemas import (
     CRMExportResponse,
 )
 from app.services.ollama_service import query_ollama
-from app.services.crm_service import get_crm_client
+from app.services.crm_service import get_crm_client_from_settings
 from app.services.linkedin_service import linkedin_service
 from app.services.outreach_service import (
     build_crm_export_data,
     crm_data_to_csv,
 )
+from app.services.settings_service import settings_service
+from app.utils.database import get_db
 
 router = APIRouter()
 
@@ -73,9 +76,11 @@ async def reply_sentiment_endpoint(request: ReplySentimentRequest):
 
 
 @router.post("/export-crm", response_model=CRMExportResponse)
-async def export_crm_endpoint(request: CRMExportRequest):
-    """Export lead data to CRM format. Includes LinkedIn enrichment if available."""
+async def export_crm_endpoint(request: CRMExportRequest, db: Session = Depends(get_db)):
+    """Export lead data to CRM. Uses user_settings for connection. When not connected, saves locally."""
     try:
+        user_settings = settings_service.get_settings(db)
+
         linkedin_data = None
         if request.contact_name and request.contact_name.lower() not in ["there", "decision maker", "contact"]:
             linkedin_data = linkedin_service.enrich_contact_with_linkedin(
@@ -93,9 +98,14 @@ async def export_crm_endpoint(request: CRMExportRequest):
             outreach_angle=request.outreach_angle,
             linkedin_url=linkedin_data.get("linkedin_url") if linkedin_data else None,
             contact_role=linkedin_data.get("role") if linkedin_data else None,
+            geography=request.geography,
+            phone=request.phone,
+            website=request.website,
+            city=request.city,
         )
 
         csv_content = crm_data_to_csv(crm_data)
+        linkedin_enriched = linkedin_data is not None
 
         print(
             f"[Outreach] CRM export: company='{request.company_name}', "
@@ -104,14 +114,33 @@ async def export_crm_endpoint(request: CRMExportRequest):
         if linkedin_data:
             print(f"[Outreach] LinkedIn enrichment: {linkedin_data.get('linkedin_url')}")
 
-        crm_client = get_crm_client()
-        crm_client.upsert_contact(crm_data)
+        crm_client = get_crm_client_from_settings(user_settings)
+        result = crm_client.upsert_contact(crm_data)
 
+        if result.is_connected and result.success:
+            platform_name = (result.platform or "CRM").capitalize()
+            return CRMExportResponse(
+                status="exported",
+                message=f"Lead exported to {platform_name} successfully. LinkedIn enriched: {linkedin_enriched}",
+                exported_fields=list(crm_data.keys()),
+                crm_connected=True,
+                crm_platform=result.platform,
+            )
+        if result.is_connected and not result.success:
+            raise HTTPException(
+                status_code=502,
+                detail=result.error or "CRM export failed",
+            )
+        # Not connected: saved locally only
         return CRMExportResponse(
-            status="exported",
-            message=f"Lead exported to CRM successfully. CSV format: {len(csv_content)} bytes. LinkedIn enriched: {linkedin_data is not None}",
+            status="saved_locally",
+            message=f"CRM not connected. Lead saved locally (CSV, {len(csv_content)} bytes). Connect a CRM in Settings to sync. LinkedIn enriched: {linkedin_enriched}",
             exported_fields=list(crm_data.keys()),
+            crm_connected=False,
+            crm_platform=None,
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

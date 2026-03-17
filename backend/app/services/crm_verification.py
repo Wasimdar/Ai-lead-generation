@@ -13,59 +13,79 @@ class CRMVerificationService:
     
     @staticmethod
     def verify_hubspot(api_key: str) -> Dict[str, Any]:
-        """Verify HubSpot API key by making a test API call."""
+        """Verify HubSpot API key. Supports Private App tokens (recommended) and Personal Access Keys."""
+        api_key = (api_key or "").strip()
+        if not api_key:
+            return {"valid": False, "message": "API key is required"}
+
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+
+        # 1) Try token info endpoint (works for Private App tokens)
         try:
-            # HubSpot uses hapikey parameter for private app tokens
-            # Test by fetching account info
-            url = "https://api.hubapi.com/crm/v3/objects/contacts"
-            headers = {
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json"
-            }
-            
-            # Try to get a single contact to verify the key
-            response = requests.get(
-                url,
+            token_resp = requests.post(
+                "https://api.hubapi.com/oauth/v2/private-apps/get/access-token-info",
+                json={"tokenKey": api_key},
+                headers={"Content-Type": "application/json"},
+                timeout=10,
+            )
+            if token_resp.status_code == 200:
+                return {"valid": True, "message": "HubSpot API key verified successfully"}
+        except requests.exceptions.RequestException:
+            pass
+
+        # 2) Try CRM contacts endpoint (works for both Private App and Personal Access Keys with crm.objects.contacts.read)
+        try:
+            resp = requests.get(
+                "https://api.hubapi.com/crm/v3/objects/contacts",
                 headers=headers,
                 params={"limit": 1},
-                timeout=10
+                timeout=10,
             )
-            
-            if response.status_code == 200:
-                return {
-                    "valid": True,
-                    "message": "HubSpot API key verified successfully"
-                }
-            elif response.status_code == 401:
+            if resp.status_code == 200:
+                return {"valid": True, "message": "HubSpot API key verified successfully"}
+            if resp.status_code == 401:
                 return {
                     "valid": False,
-                    "message": "Invalid HubSpot API key"
+                    "message": (
+                        "Invalid HubSpot API key. Use an access token from a Legacy Private App: "
+                        "Settings → Legacy Apps → Create Private App. Add scopes: crm.objects.contacts.read, "
+                        "crm.objects.contacts.write. Personal Access Keys may not work for CRM."
+                    ),
                 }
-            else:
-                # Even if we can't fetch contacts, 401 means invalid, other errors might be valid key
-                # Try alternative: check account info endpoint
-                account_url = "https://api.hubapi.com/account-info/v3/details"
-                account_response = requests.get(
-                    account_url,
-                    headers=headers,
-                    timeout=10
-                )
-                
-                if account_response.status_code == 200:
-                    return {
-                        "valid": True,
-                        "message": "HubSpot API key verified successfully"
-                    }
-                else:
-                    return {
-                        "valid": False,
-                        "message": f"HubSpot API key verification failed: {response.status_code}"
-                    }
-        except requests.exceptions.RequestException as e:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Error verifying HubSpot API key: {str(e)}"
+            if resp.status_code == 403:
+                return {
+                    "valid": False,
+                    "message": (
+                        "HubSpot key lacks CRM permissions. Add crm.objects.contacts.read and "
+                        "crm.objects.contacts.write to your Private App scopes."
+                    ),
+                }
+        except requests.exceptions.RequestException:
+            pass
+
+        # 3) Try account info endpoint (broader scope, some keys may have this)
+        try:
+            acc_resp = requests.get(
+                "https://api.hubapi.com/account-info/v3/details",
+                headers=headers,
+                timeout=10,
             )
+            if acc_resp.status_code == 200:
+                return {"valid": True, "message": "HubSpot API key verified successfully"}
+        except requests.exceptions.RequestException:
+            pass
+
+        return {
+            "valid": False,
+            "message": (
+                "Invalid HubSpot API key. Use an access token from a Legacy Private App: "
+                "Settings → Legacy Apps → Create Private App. Add scopes: crm.objects.contacts.read, "
+                "crm.objects.contacts.write."
+            ),
+        }
     
     @staticmethod
     def verify_salesforce(api_key: str, instance_url: Optional[str] = None) -> Dict[str, Any]:

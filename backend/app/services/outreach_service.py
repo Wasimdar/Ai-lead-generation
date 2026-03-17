@@ -66,19 +66,33 @@ def build_crm_export_data(
     outreach_angle: str | None,
     linkedin_url: str | None = None,
     contact_role: str | None = None,
+    geography: str | None = None,
+    phone: str | None = None,
+    website: str | None = None,
+    city: str | None = None,
 ) -> dict:
-    """Build CRM-ready data structure for export."""
+    """Build CRM-ready data structure for export. Uses dummy values when fields are empty."""
     import datetime
+    # Use geography as country when available; dummy fallback so HubSpot fields are populated
+    country = (geography or "").strip() or "AI Lead"
+    city_val = (city or "").strip() or country
+    phone_val = (phone or "").strip()
+    website_val = (website or "").strip()
     return {
         "company_name": company_name,
         "contact_name": contact_name,
-        "contact_email": contact_email,
+        "contact_email": (contact_email or "").strip() or None,
         "industry": industry,
         "mql_score": mql_score,
         "qualification_tag": qualification_tag,
         "outreach_angle": outreach_angle,
         "linkedin_url": linkedin_url,
         "contact_role": contact_role,
+        "geography": geography,
+        "country": country,
+        "city": city_val,
+        "phone": phone_val,
+        "website": website_val,
         "exported_at": json.dumps({"timestamp": str(datetime.datetime.utcnow())}),
     }
 

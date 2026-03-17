@@ -152,12 +152,34 @@ class BaseAgent:
     # ------------------------------------------------------------------
 
     def _parse_llm_json_object(self, raw: str) -> dict:
-        """Extract first {...} block from LLM output. Returns {} on failure."""
-        clean = re.sub(r"```(?:json)?", "", raw).strip().rstrip("```").strip()
-        match = re.search(r"\{.*\}", clean, re.DOTALL)
-        if not match:
+        # Strip markdown fences
+        raw = re.sub(r"```(?:json)?|```", "", raw).strip()
+        
+        # Try direct parse first
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            pass
+        
+        # Extract first { ... } block (handles LLM preamble/postamble)
+        match = re.search(r"\{.*\}", raw, re.DOTALL)
+        if match:
+            try:
+                return json.loads(match.group())
+            except json.JSONDecodeError:
+                pass
+        
+        # Last resort: fix unescaped quotes in values
+        fixed = re.sub(
+            r'(:\s*")(.*?)("(?:\s*[,\}]))',
+            lambda m: m.group(1) + m.group(2).replace('"', '\\"') + m.group(3),
+            raw, flags=re.DOTALL
+        )
+        try:
+            return json.loads(fixed)
+        except json.JSONDecodeError as e:
+            print(f"[JSON repair failed]: {e}")
             return {}
-        return json.loads(match.group())
 
     def _parse_llm_json_array(self, raw: str) -> list:
         """Extract first [...] block from LLM output. Returns [] on failure."""

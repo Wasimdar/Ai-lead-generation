@@ -45,16 +45,79 @@ router = APIRouter()
 # Shared utilities
 # ---------------------------------------------------------------------------
 
+import re as _re
+
+_GENERIC_PAGE_NAMES = frozenset({
+    "home", "homepage", "welcome", "index", "main", "default",
+    "page", "site", "web", "untitled", "about", "about us",
+    "contact", "contact us", "services", "products", "news", "blog",
+})
+
+# Words that suggest a string is a sentence/description rather than a company name
+_SENTENCE_INDICATORS = frozenset({
+    "a", "an", "the", "is", "are", "was", "we", "our", "us", "to",
+    "of", "and", "for", "in", "on", "at", "with", "by", "this",
+    "that", "plans", "insurance", "pioneer", "leader", "dedicated",
+    "providing", "helping", "delivering", "explore", "let", "explore",
+})
+
+
+def _looks_like_sentence(name: str) -> bool:
+    """Return True when name looks more like a tagline than a company name."""
+    words = name.lower().split()
+    if len(words) >= 5:
+        return True
+    if len(words) >= 3:
+        return sum(1 for w in words if w in _SENTENCE_INDICATORS) >= 2
+    return False
+
+
+def _clean_display_name(name: str) -> str:
+    """
+    Clean a stored company name that may have been scraped incorrectly.
+    - Strip 'Welcome to ' prefix
+    - Take part before ':' when right side is a tagline (2+ words)
+    Returns the cleaned name, or empty string if it should be discarded.
+    """
+    name = name.strip()
+
+    # Strip "Welcome to " prefix
+    name = _re.sub(r"^welcome\s+to\s+", "", name, flags=_re.IGNORECASE).strip()
+
+    # Split on ':' — take left side when right side is a descriptive tagline
+    if ":" in name:
+        left, _, right = name.partition(":")
+        if len(right.strip().split()) >= 2:
+            name = left.strip()
+
+    if not name or len(name) <= 2:
+        return ""
+    if name.lower() in _GENERIC_PAGE_NAMES:
+        return ""
+    if _looks_like_sentence(name):
+        return ""
+    return name
+
+
 def _canonical_company_name(comp_data: dict) -> str:
     """
-    Derive a stable display name for a company.
-    Prefers clean domain over raw search-result title.
+    Return the best displayable company name.
+    - Cleans up scraped noise (Welcome to …, taglines, generic words)
+    - Falls back to domain stem when name is missing or unclean
     """
+    raw = (comp_data.get("name") or "").strip()
+    name = _clean_display_name(raw)
+
+    if name:
+        return name  # ✅ "McKesson Canada", "UnitedHealth Group", "Amgen Canada"
+
+    # Fall back to domain stem: "mckesson.ca" → "Mckesson"
     domain = extract_domain((comp_data.get("website") or "").strip())
     if domain:
-        return domain
-    return (comp_data.get("name") or "").strip()
+        stem = domain.split(".")[0]
+        return stem.capitalize()
 
+    return raw  # last resort
 
 def _safe_load(raw: str) -> list:
     try:
@@ -210,12 +273,10 @@ async def get_recent_leads(limit: int = 20, db: Session = Depends(get_db)):
             if not is_placeholder_contact(d.get("name", ""), d.get("email", ""))
         ]
 
-        # Fix any article-style names saved by old code
-        display_name = company.name or ""
-        if display_name and (len(display_name) > 40 or " for " in display_name.lower()):
-            display_name = _canonical_company_name(
-                {"name": display_name, "website": company.website}
-            )
+        # Always run through canonical cleaner — catches Welcome to…, taglines, generics
+        display_name = _canonical_company_name(
+            {"name": company.name or "", "website": company.website}
+        )
 
         items.append(
             LeadIntelligence(
@@ -313,11 +374,10 @@ async def update_lead_intelligence(
         if not is_placeholder_contact(d.get("name", ""), d.get("email", ""))
     ]
 
-    display_name = company.name or ""
-    if display_name and (len(display_name) > 40 or " for " in display_name.lower()):
-        display_name = _canonical_company_name(
-            {"name": display_name, "website": company.website}
-        )
+    # Always run through canonical cleaner — catches Welcome to…, taglines, generics
+    display_name = _canonical_company_name(
+        {"name": company.name or "", "website": company.website}
+    )
 
     return LeadIntelligence(
         id=company.id,
