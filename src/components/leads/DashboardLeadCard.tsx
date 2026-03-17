@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { CompanyLogo } from '@/components/leads/CompanyLogo';
 
 interface DashboardLeadCardProps {
   lead: Lead;
@@ -15,16 +16,8 @@ const priorityColors: Record<PriorityLevel, string> = {
   Exploratory: 'bg-slate-400/90 text-white',
 };
 
-const avatarGradients = [
-  'from-purple-500 to-blue-600',
-  'from-orange-500 to-pink-500',
-  'from-purple-500 to-blue-600',
-  'from-orange-500 to-pink-500',
-];
-
 export function DashboardLeadCard({ lead, index = 0 }: DashboardLeadCardProps) {
   const navigate = useNavigate();
-  const gradient = avatarGradients[index % avatarGradients.length];
   const displayScore = Math.round(Number(lead.mqlScore) || 0);
   const clampedScore = Math.min(100, Math.max(0, displayScore));
   const circumference = 2 * Math.PI * 20;
@@ -38,14 +31,7 @@ export function DashboardLeadCard({ lead, index = 0 }: DashboardLeadCardProps) {
       onClick={() => navigate(`/leads/${lead.id}`)}
       className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4 cursor-pointer hover:shadow-md hover:border-slate-300 transition-all"
     >
-      <div
-        className={cn(
-          'w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-bold flex-shrink-0 bg-gradient-to-br',
-          gradient,
-        )}
-      >
-        {lead.companyName.charAt(0)}
-      </div>
+      <CompanyLogo companyName={lead.companyName} website={lead.website} size="md" className="rounded-full" />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <h3 className="font-semibold text-slate-900 truncate">{lead.companyName}</h3>

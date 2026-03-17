@@ -262,7 +262,7 @@ export function EmailGenerator({
       <Button
         onClick={handleGenerate}
         disabled={isGenerating}
-        className="w-full gap-2 h-12 bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white font-semibold rounded-xl"
+        className="w-full gap-2 h-12 bg-[#FF9800] hover:bg-[#F57C00] text-white font-semibold rounded-xl"
       >
         <Wand2 className="w-4 h-4" /> {isGenerating ? 'Generating...' : 'Generate Email'}
       </Button>

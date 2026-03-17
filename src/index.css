@@ -58,7 +58,9 @@
     --sidebar-border: 217 33% 17%;
     --sidebar-ring: 243 75% 59%;
 
-    --gradient-primary: linear-gradient(135deg, #4F46E5 0%, #7C3AED 100%);
+    /* Brand gradient: logo colors — orange (left) to blue (right), no teal */
+    --gradient-brand: linear-gradient(to right, #FF9800 0%, #FFB74D 35%, #42A5F5 65%, #1976D2 100%);
+    --gradient-primary: var(--gradient-brand);
     --gradient-accent: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
     --gradient-warm: linear-gradient(135deg, #F59E0B 0%, #EA580C 100%);
     --gradient-dark: linear-gradient(135deg, #1E293B 0%, #0F172A 100%);
@@ -126,7 +128,22 @@
   }
 }
 
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
 @layer utilities {
+  .shimmer {
+    background: linear-gradient(
+      90deg,
+      rgb(226 232 240 / 0.5) 25%,
+      rgb(241 245 249 / 0.9) 50%,
+      rgb(226 232 240 / 0.5) 75%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.2s ease-in-out infinite;
+  }
   .font-display {
     font-family: var(--font-display);
   }
@@ -144,6 +161,9 @@
   }
   .gradient-primary {
     background: var(--gradient-primary);
+  }
+  .gradient-brand {
+    background: var(--gradient-brand);
   }
   .gradient-accent {
     background: var(--gradient-accent);

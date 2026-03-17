@@ -2,6 +2,7 @@ import { Lead, PriorityLevel } from '@/types/leads';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Building2, MapPin, TrendingUp, ExternalLink } from 'lucide-react';
+import { CompanyLogo } from '@/components/leads/CompanyLogo';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 
@@ -35,9 +36,7 @@ export function LeadCard({ lead, index = 0 }: LeadCardProps) {
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg gradient-primary flex items-center justify-center text-sm font-bold text-primary-foreground">
-            {lead.companyName.charAt(0)}
-          </div>
+          <CompanyLogo companyName={lead.companyName} website={lead.website} size="sm" />
           <div>
             <h3 className="font-display font-semibold text-foreground group-hover:text-primary transition-colors">
               {lead.companyName}

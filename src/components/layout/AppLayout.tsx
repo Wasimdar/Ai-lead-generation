@@ -8,18 +8,22 @@ export function AppLayout() {
   const [isTransitioning, setIsTransitioning] = useState(false);
 
   useEffect(() => {
-    // Brief shimmer overlay on route changes to give a smooth transition.
     setIsTransitioning(true);
-    const timeout = setTimeout(() => setIsTransitioning(false), 220);
-    return () => clearTimeout(timeout);
+    const t = setTimeout(() => setIsTransitioning(false), 280);
+    return () => clearTimeout(t);
   }, [location.pathname]);
 
   return (
     <div className="min-h-screen bg-background">
       <AppTopNav />
-      <main className="pt-16 relative">
+      <main className="pt-16 relative min-h-[calc(100vh-4rem)]">
         {isTransitioning && <PageShimmer />}
-        <Outlet />
+        <div
+          key={location.pathname}
+          className="animate-in fade-in-0 duration-300"
+        >
+          <Outlet />
+        </div>
       </main>
     </div>
   );

@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { apiClient, getApiErrorMessage } from '@/api/client';
 import { fetchCompaniesAsLeads } from '@/api/leads';
 import { fetchUserSettings } from '@/api/settings';
+import { CompanyLogo } from '@/components/leads/CompanyLogo';
 
 const Outreach = () => {
   const navigate = useNavigate();
@@ -253,9 +254,7 @@ const Outreach = () => {
                         )}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
-                            {lead.companyName.charAt(0)}
-                          </div>
+                          <CompanyLogo companyName={lead.companyName} website={lead.website} size="xs" />
                           <div className="min-w-0">
                             <p className="text-sm font-medium text-slate-900 truncate">
                               {lead.companyName}

@@ -133,7 +133,7 @@ const Dashboard = () => {
       </div>
 
       {/* AI Insights Ready Banner */}
-      <div className="rounded-2xl bg-gradient-to-r from-orange-500 via-orange-400 to-purple-600 p-6 flex items-center justify-between shadow-lg">
+      <div className="rounded-2xl gradient-brand p-6 flex items-center justify-between shadow-lg">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center">
             <Sparkles className="w-6 h-6 text-white" />

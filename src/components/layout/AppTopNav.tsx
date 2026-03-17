@@ -52,7 +52,7 @@ export function AppTopNav() {
                 className={cn(
                   'px-4 py-2.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-2',
                   isActive
-                    ? 'bg-gradient-to-r from-orange-500 via-orange-400 to-purple-600 text-white shadow-sm'
+                    ? 'gradient-brand text-white shadow-sm'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 )}
               >

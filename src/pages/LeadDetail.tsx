@@ -27,6 +27,7 @@ import {
 import { IndustryResearch } from '@/components/research/IndustryResearch';
 import { RAGIndicator } from '@/components/agents/RAGIndicator';
 import { apiClient } from '@/api/client';
+import { CompanyLogo } from '@/components/leads/CompanyLogo';
 
 const priorityColors = {
   High: 'bg-priority-high/10 text-priority-high border-priority-high/20',
@@ -200,9 +201,7 @@ const LeadDetail = () => {
         <div className="bg-card border border-border rounded-xl p-6">
           <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
             <div className="flex items-start gap-4 flex-1">
-              <div className="w-14 h-14 rounded-xl gradient-primary flex items-center justify-center text-xl font-bold text-primary-foreground flex-shrink-0">
-                {lead.companyName.charAt(0)}
-              </div>
+              <CompanyLogo companyName={lead.companyName} website={lead.website} size="lg" />
               <div className="space-y-2">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h2 className="text-2xl font-display font-bold text-foreground">{lead.companyName}</h2>
@@ -248,7 +247,7 @@ const LeadDetail = () => {
                 <Button
                   variant="default"
                   size="sm"
-                  className="gap-1 bg-purple-600 hover:bg-purple-700"
+                  className="gap-1 bg-[#FF9800] hover:bg-[#F57C00] text-white"
                   onClick={() => navigate(`/outreach?leadId=${lead.id}`)}
                 >
                   <Mail className="w-3 h-3" /> Start Outreach

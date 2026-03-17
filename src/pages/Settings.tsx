@@ -272,7 +272,7 @@ const Settings = () => {
                   )}
                 </div>
                 <Button
-                  className="bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white min-w-[140px]"
+                  className="bg-[#FF9800] hover:bg-[#F57C00] text-white min-w-[140px]"
                   onClick={handleVerifyCRM}
                   disabled={verifying || !selectedCRM || !crmApiKey.trim()}
                 >
@@ -342,7 +342,7 @@ const Settings = () => {
 
           <div className="pt-6">
             <Button
-              className="bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white min-w-[140px]"
+              className="bg-[#FF9800] hover:bg-[#F57C00] text-white min-w-[140px]"
               onClick={handleSave}
               disabled={saving}
             >

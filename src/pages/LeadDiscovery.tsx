@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Industry, Geography, CompanySize, PriorityLevel, Lead, ServiceType, MQLTag, Signal } from '@/types/leads';
-import { Sparkles, Filter, Zap, Search } from 'lucide-react';
+import { Sparkles, Filter, Zap, Search, ChevronDown } from 'lucide-react';
 import { AgentWorkflow } from '@/components/agents/AgentWorkflow';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -265,55 +265,68 @@ const LeadDiscovery = () => {
   const phaseOneIndustriesExtended = ['SaaS', 'Healthcare', 'BFSI', 'Retail', 'Manufacturing', 'E-commerce', 'Technology', 'Logistics', 'Telecommunications'];
 
   return (
-    <div className="p-8 max-w-8xl mx-auto space-y-6">
-      {/* Page Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-slate-900">Lead Discovery</h1>
-        <p className="text-slate-500 mt-1">AI-powered opportunity search and qualification</p>
-      </div>
+    <div className="min-h-screen px-6 md:px-8">
+      {/* Hero section - diagonal gradient (Figma: orange top-left → pink → purple bottom-right) */}
+      <div className="relative -mx-6 md:-mx-8 pt-12 pb-16 px-6 md:px-8 gradient-brand">
+        <div className="max-w-4xl mx-auto space-y-10">
+          {/* Page Header - centered per Figma */}
+          <div className="text-center">
+            <h1 className="text-3xl md:text-4xl font-bold text-white tracking-tight">
+              Lead Discovery
+            </h1>
+            <p className="text-white/90 mt-2 text-base">
+              AI-powered opportunity search and qualification
+            </p>
+          </div>
 
-      {/* Search Bar + Actions */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-          <Input
-            placeholder="Search companies, industries, or signals..."
-            value={filters.query}
-            onChange={(e) => setFilters((prev) => ({ ...prev, query: e.target.value }))}
-            className="pl-12 h-12 rounded-xl border-slate-200 text-base"
-          />
+          {/* Search Bar + Actions - centered, consistent spacing */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+            <div className="relative flex-1 min-w-0">
+              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+              <Input
+                placeholder="Search companies, industries, or signals..."
+                value={filters.query}
+                onChange={(e) => setFilters((prev) => ({ ...prev, query: e.target.value }))}
+                className="pl-12 h-12 rounded-xl border-0 text-base bg-white shadow-md placeholder:text-slate-400"
+              />
+            </div>
+            <div className="flex gap-3 flex-shrink-0">
+              <Button
+                variant="outline"
+                size="lg"
+                className="h-12 px-5 rounded-xl gap-2 bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                onClick={() => setFiltersOpen(!filtersOpen)}
+              >
+                <Filter className="w-4 h-4" />
+                Filters
+                <ChevronDown className="w-4 h-4" />
+              </Button>
+              <Button
+                size="lg"
+                className="h-12 px-5 rounded-xl gap-2 bg-[#FF9800] hover:bg-[#F57C00] text-white shadow-md"
+                onClick={handleSearch}
+                disabled={isLoading}
+              >
+                <Zap className="w-4 h-4" />
+                AI Search
+              </Button>
+            </div>
+          </div>
         </div>
-        <Button
-          variant="outline"
-          size="lg"
-          className={`h-12 px-5 rounded-xl gap-2 ${filtersOpen ? 'border-orange-400 bg-orange-50 text-orange-700' : 'border-slate-200'}`}
-          onClick={() => setFiltersOpen(!filtersOpen)}
-        >
-          <Filter className="w-4 h-4" />
-          Filters
-        </Button>
-        <Button
-          size="lg"
-          className="h-12 px-5 rounded-xl gap-2 bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white"
-          onClick={handleSearch}
-          disabled={isLoading}
-        >
-          <Zap className="w-4 h-4" />
-          AI Search
-        </Button>
       </div>
 
-      {/* Filter Panel */}
-      {filtersOpen && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div>
-              <p className="text-sm font-semibold text-slate-600 mb-3">Industries</p>
-              <div className="space-y-2">
+      {/* Content area - white background starts below gradient (no overlap) */}
+      <div className="max-w-4xl mx-auto pt-8 space-y-8">
+        {filtersOpen && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 md:p-8 shadow-md">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-700 mb-3">Industries</p>
+              <div className="space-y-2.5">
                 {phaseOneIndustriesExtended.map((ind) => {
                   const checked = filters.industries.includes(ind as Industry);
                   return (
-                    <label key={ind} className="flex items-center gap-2 cursor-pointer">
+                    <label key={ind} className="flex items-center gap-2.5 cursor-pointer">
                       <Checkbox
                         checked={checked}
                         onCheckedChange={() =>
@@ -332,8 +345,8 @@ const LeadDiscovery = () => {
                 })}
               </div>
             </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-600 mb-3">Geography</p>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-700 mb-3">Geography</p>
               <Select
                 value={filters.geographies[0] ?? 'North America'}
                 onValueChange={(value) =>
@@ -350,8 +363,8 @@ const LeadDiscovery = () => {
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-600 mb-3">Company Size</p>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-700 mb-3">Company Size</p>
               <Select
                 value={filters.companySizes[0] ?? 'Mid-Market'}
                 onValueChange={(value) =>
@@ -379,48 +392,48 @@ const LeadDiscovery = () => {
               {error}
             </div>
           )}
-        </div>
-      )}
-
-      {/* Results Header */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-500">
-          Found {filteredLeads.length} opportunities
-        </p>
-        <Select defaultValue="mql">
-          <SelectTrigger className="w-[180px] rounded-xl border-slate-200">
-            <SelectValue>Sort by: MQL Score</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="mql">Sort by: MQL Score</SelectItem>
-            <SelectItem value="priority">Sort by: Priority</SelectItem>
-            <SelectItem value="date">Sort by: Date</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-
-      {/* Lead Cards */}
-      {isLoading ? (
-        <div className="space-y-4">
-          <AgentWorkflow currentStep={currentStep} completedSteps={completedSteps} />
-          <div className="space-y-4">
-            {[...Array(4)].map((_, idx) => (
-              <Skeleton key={idx} className="h-64 w-full rounded-2xl" />
-            ))}
           </div>
+        )}
+
+        {/* Results Header - significant vertical padding per Figma */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2">
+          <p className="text-sm text-slate-600 font-medium">
+            Found {filteredLeads.length} opportunities
+          </p>
+          <Select defaultValue="mql">
+            <SelectTrigger className="w-full sm:w-[200px] rounded-xl border-slate-200">
+              <SelectValue>Sort by: MQL Score</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="mql">Sort by: MQL Score</SelectItem>
+              <SelectItem value="priority">Sort by: Priority</SelectItem>
+              <SelectItem value="date">Sort by: Date</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
-      ) : (
-        <div className="space-y-4">
+
+        {/* Lead Cards */}
+        {isLoading ? (
+          <div className="space-y-4">
+            <AgentWorkflow currentStep={currentStep} completedSteps={completedSteps} />
+            <div className="space-y-4">
+              {[...Array(4)].map((_, idx) => (
+                <Skeleton key={idx} className="h-64 w-full rounded-2xl" />
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
           {filteredLeads.map((lead, i) => (
             <DiscoveryLeadCard key={lead.id} lead={lead} index={i} />
           ))}
           {filteredLeads.length === 0 && (
-            <div className="text-center py-16 bg-white rounded-2xl border border-slate-200">
+            <div className="text-center py-16 bg-white rounded-2xl border border-slate-200 shadow-sm">
               <Search className="w-12 h-12 text-slate-300 mx-auto mb-4" />
-              <p className="text-slate-500 font-medium">No opportunities found</p>
-              <p className="text-sm text-slate-400 mt-1">Adjust filters or run AI Search to discover leads</p>
+              <p className="text-slate-600 font-medium">No opportunities found</p>
+              <p className="text-sm text-slate-500 mt-1">Adjust filters or run AI Search to discover leads</p>
               <Button
-                className="mt-4 bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white"
+                className="mt-4 bg-[#FF9800] hover:bg-[#F57C00] text-white"
                 onClick={handleSearch}
               >
                 <Zap className="w-4 h-4 mr-2" />
@@ -428,8 +441,9 @@ const LeadDiscovery = () => {
               </Button>
             </div>
           )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

@@ -24,15 +24,15 @@ export function AppSidebar() {
       "fixed left-0 top-0 h-screen flex flex-col bg-sidebar border-r border-sidebar-border transition-all duration-300 z-50",
       collapsed ? "w-16" : "w-64"
     )}>
-      <div className="flex items-center gap-3 px-4 h-16 border-b border-sidebar-border">
-        <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center flex-shrink-0">
-          <Zap className="w-4 h-4 text-primary-foreground" />
+      <div className="relative w-8 h-8 flex-shrink-0">
+        <div className="absolute inset-0 rounded-lg bg-gradient-to-br from-orange-500 via-rose-500 to-orange-600 shadow-lg shadow-orange-500/30" />
+        <div className="absolute inset-0 rounded-lg flex items-center justify-center">
+          {/* Custom pick/mine icon feel using Zap */}
+          <Zap className="w-4 h-4 text-white drop-shadow-sm" strokeWidth={2.5} />
         </div>
-        {!collapsed && (
-          <span className="font-display font-bold text-lg text-sidebar-accent-foreground truncate">
-            LeadMiner AI
-          </span>
-        )}
+        {/* Subtle glow pulse */}
+        <div className="absolute inset-0 rounded-lg bg-gradient-to-br from-orange-400 to-rose-500 opacity-0 animate-ping" 
+            style={{ animationDuration: '3s' }} />
       </div>
 
       <nav className="flex-1 py-4 space-y-1 px-2">

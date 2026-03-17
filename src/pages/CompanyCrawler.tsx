@@ -226,7 +226,7 @@ const CompanyCrawler = () => {
               <Button
                 onClick={handleCrawl}
                 disabled={isCrawling || !url.trim() || (discoveredLinks.length > 0 && selectedUrls.size === 0)}
-                className="gap-2 rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white"
+                className="gap-2 rounded-xl bg-[#FF9800] hover:bg-[#F57C00] text-white"
               >
                 {isCrawling ? (
                   <>
@@ -466,7 +466,7 @@ const CompanyCrawler = () => {
                   <Button
                     onClick={handleVectorSearch}
                     disabled={isSearching || !searchQuery.trim()}
-                    className="rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white"
+                    className="rounded-xl bg-[#FF9800] hover:bg-[#F57C00] text-white"
                   >
                     {isSearching ? (
                       <>
