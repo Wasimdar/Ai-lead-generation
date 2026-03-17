@@ -7,21 +7,24 @@ interface MQLScoreGaugeProps {
 }
 
 export function MQLScoreGauge({ score, tag, size = 'sm' }: MQLScoreGaugeProps) {
+  const displayScore = Math.round(Number(score) || 0);
+  const clampedScore = Math.min(100, Math.max(0, displayScore));
+
   const getColor = () => {
-    if (score >= 75) return 'text-success';
-    if (score >= 50) return 'text-warning';
+    if (clampedScore >= 75) return 'text-success';
+    if (clampedScore >= 50) return 'text-warning';
     return 'text-muted-foreground';
   };
 
   const getTrackColor = () => {
-    if (score >= 75) return 'stroke-success';
-    if (score >= 50) return 'stroke-warning';
+    if (clampedScore >= 75) return 'stroke-success';
+    if (clampedScore >= 50) return 'stroke-warning';
     return 'stroke-muted';
   };
 
   const radius = size === 'lg' ? 54 : 36;
   const circumference = 2 * Math.PI * radius;
-  const offset = circumference - (score / 100) * circumference;
+  const offset = circumference - (clampedScore / 100) * circumference;
   const svgSize = size === 'lg' ? 128 : 88;
   const strokeWidth = size === 'lg' ? 8 : 6;
 
@@ -38,7 +41,7 @@ export function MQLScoreGauge({ score, tag, size = 'sm' }: MQLScoreGaugeProps) {
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
           <span className={cn("font-display font-bold", getColor(), size === 'lg' ? 'text-2xl' : 'text-lg')}>
-            {score}
+            {displayScore}
           </span>
         </div>
       </div>

@@ -36,4 +36,5 @@ dist-ssr
 __pycache__
 backend/app/routers/__pycache__
 AI_BEST_PRACTICES.md
+.env
 REFACTORING_GUIDE.md

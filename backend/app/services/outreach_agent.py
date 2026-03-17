@@ -437,12 +437,19 @@ Only return the JSON object, nothing else.
             "email_body_outline": "",
         }
 
+    def _to_str(val):  # LLM may return list instead of string
+        if val is None:
+            return ""
+        if isinstance(val, list):
+            return " ".join(str(v) for v in val).strip()
+        return str(val).strip()
+
     return CompanyFitResponse(
-        fit_summary=data.get("fit_summary", "").strip(),
+        fit_summary=_to_str(data.get("fit_summary")),
         alignment_points=[p.strip() for p in data.get("alignment_points", []) if isinstance(p, str)],
         suggested_use_cases=[p.strip() for p in data.get("suggested_use_cases", []) if isinstance(p, str)],
-        email_opening=data.get("email_opening", "").strip(),
-        email_body_outline=data.get("email_body_outline", "").strip(),
+        email_opening=_to_str(data.get("email_opening")),
+        email_body_outline=_to_str(data.get("email_body_outline")),
     )
 
 

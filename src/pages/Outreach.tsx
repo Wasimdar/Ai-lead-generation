@@ -1,19 +1,23 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { MQLScoreGauge } from '@/components/outreach/MQLScoreGauge';
 import { EmailGenerator } from '@/components/outreach/EmailGenerator';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { Lead } from '@/types/leads';
-import { Building2, MapPin, ChevronRight, BarChart3, Mail, Clock, Send, ArrowLeft } from 'lucide-react';
+import { Building2, MapPin, ChevronRight, BarChart3, Mail, Clock, Send, ArrowLeft, ExternalLink } from 'lucide-react';
 import { RAGIndicator } from '@/components/agents/RAGIndicator';
-import { IndustryResearch } from '@/components/research/IndustryResearch';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { apiClient, getApiErrorMessage } from '@/api/client';
 import { fetchCompaniesAsLeads } from '@/api/leads';
+import { fetchUserSettings } from '@/api/settings';
 
 const Outreach = () => {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const leadIdFromUrl = searchParams.get('leadId');
   const [leads, setLeads] = useState<Lead[]>([]);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [automationMessage, setAutomationMessage] = useState<string | null>(null);
@@ -31,9 +35,10 @@ const Outreach = () => {
   } | null>(null);
   const [isLoadingCompanyFit, setIsLoadingCompanyFit] = useState(false);
   const [companyFitError, setCompanyFitError] = useState<string | null>(null);
-  // Only show validated leads in Outreach Hub
-  const validLeads = leads.filter(l => l.status === 'Validated');
+  // Show New and Validated leads for outreach
+  const validLeads = leads.filter(l => l.status === 'Validated' || l.status === 'New');
   const [isListVisible, setIsListVisible] = useState(true);
+  const [crmStatus, setCrmStatus] = useState<{ connected: boolean; platform: string | null }>({ connected: false, platform: null });
 
   const mqlTagColors: Record<string, string> = {
     'Cold Lead': 'bg-muted text-muted-foreground',
@@ -183,10 +188,26 @@ const Outreach = () => {
     loadLeads();
   }, []);
 
+  useEffect(() => {
+    if (leadIdFromUrl && leads.length > 0) {
+      const found = leads.find((l) => l.id === leadIdFromUrl);
+      if (found) {
+        setSelectedLead(found);
+        setIsListVisible(false);
+      }
+    }
+  }, [leadIdFromUrl, leads]);
+
+  useEffect(() => {
+    fetchUserSettings().then((s) => {
+      setCrmStatus({ connected: s.crm_connected ?? false, platform: s.crm_type ?? null });
+    }).catch(() => {});
+  }, []);
+
   return (
     <div>
       <AppHeader title="Outreach Hub" subtitle="AI-powered personalized email generation and MQL qualification" />
-      <div className="p-6">
+      <div className="p-8 max-w-8xl mx-auto">
         <div
           className={cn(
             "grid gap-6",
@@ -196,23 +217,19 @@ const Outreach = () => {
           {/* Lead list */}
           {isListVisible && (
             <div className="space-y-3">
-              {/* List header */}
-              <div className="flex items-center justify-between px-1">
-                <div>
-                  <h3 className="font-display font-semibold text-foreground text-sm">
-                    Select Contact
-                  </h3>
-                  <p className="text-[11px] text-muted-foreground">
-                    Choose a company to see AI intelligence & generate outreach.
-                  </p>
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-md">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h3 className="font-semibold text-slate-900 text-sm">Select Contact</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Choose a company to see AI intelligence & generate outreach.
+                    </p>
+                  </div>
+                  <span className="text-xs px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-medium">
+                    {validLeads.length} leads
+                  </span>
                 </div>
-                <span className="text-[11px] px-2 py-1 rounded-full bg-muted text-muted-foreground">
-                  {validLeads.length} leads
-                </span>
-              </div>
-
-              {/* List body */}
-              <div className="space-y-2 max-h-[calc(100vh-200px)] overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-[calc(100vh-280px)] overflow-y-auto pr-1">
                 {isLoadingLeads ? (
                   [...Array(6)].map((_, idx) => (
                     <Skeleton key={idx} className="h-20 w-full" />
@@ -229,36 +246,37 @@ const Outreach = () => {
                           setIsListVisible(false);
                         }}
                         className={cn(
-                          'w-full text-left bg-card/90 border rounded-xl px-3 py-2.5 cursor-pointer transition-all flex items-center justify-between gap-3 hover:shadow-sm hover:border-primary/40',
+                          'w-full text-left bg-slate-50/80 border rounded-xl px-3 py-2.5 cursor-pointer transition-all flex items-center justify-between gap-3 hover:bg-slate-100 hover:border-slate-300',
                           isActive
-                            ? 'border-primary shadow-glow'
-                            : 'border-border'
+                            ? 'border-purple-400 bg-purple-50/50 shadow-sm'
+                            : 'border-slate-200'
                         )}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-lg gradient-primary flex items-center justify-center text-xs font-bold text-primary-foreground flex-shrink-0">
+                          <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center text-xs font-bold text-white flex-shrink-0">
                             {lead.companyName.charAt(0)}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-foreground truncate">
+                            <p className="text-sm font-medium text-slate-900 truncate">
                               {lead.companyName}
                             </p>
-                            <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <div className="flex items-center gap-1 text-xs text-slate-500">
                               <Building2 className="w-3 h-3" />
                               <span className="truncate">{lead.industry}</span>
                             </div>
                           </div>
                         </div>
                         <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                            MQL {lead.mqlScore}
+                          <span className="text-xs px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700 font-medium">
+                            MQL {Math.round(lead.mqlScore)}
                           </span>
-                          <ChevronRight className="w-4 h-4 text-muted-foreground opacity-60" />
+                          <ChevronRight className="w-4 h-4 text-slate-400" />
                         </div>
                       </button>
                     );
                   })
                 )}
+                </div>
               </div>
             </div>
           )}
@@ -285,14 +303,39 @@ const Outreach = () => {
                     Back to contact list
                   </Button>
                 )}
-                {/* Industry Research */}
-                <IndustryResearch industry={selectedLead.industry} />
+                {/* Lead Overview - Outreach Hub focuses on actions; full profile is in Lead Pipeline */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-4 flex-wrap">
+                    <h2 className="text-lg font-bold text-slate-900">
+                      {selectedLead.companyName}
+                    </h2>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 text-xs"
+                      onClick={() => navigate(`/leads/${selectedLead.id}`)}
+                    >
+                      <ExternalLink className="w-3 h-3" /> View full profile
+                    </Button>
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    <Badge className={cn("text-xs", mqlTagColors[selectedLead.mqlTag])}>
+                      {selectedLead.mqlTag}
+                    </Badge>
+                    <Badge variant="outline" className="text-xs border-slate-200 text-slate-600">
+                      {selectedLead.companySize}
+                    </Badge>
+                    <Badge variant="outline" className="text-xs border-slate-200 text-slate-600 gap-1">
+                      <MapPin className="w-3 h-3" /> {selectedLead.geography}
+                    </Badge>
+                  </div>
+                </div>
 
                 {/* AI Profile Intelligence Panel */}
-                <div className="bg-card border border-border rounded-xl p-5 space-y-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-md space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-display font-semibold text-foreground flex items-center gap-2">
-                      <BarChart3 className="w-4 h-4 text-primary" /> AI Profile Intelligence
+                    <h3 className="font-semibold text-slate-900 flex items-center gap-2">
+                      <BarChart3 className="w-4 h-4 text-purple-600" /> AI Profile Intelligence
                     </h3>
                     <RAGIndicator useCasesRetrieved={selectedLead.suggestedUseCases.length} />
                   </div>
@@ -416,16 +459,16 @@ const Outreach = () => {
                 </div>
 
                 {/* Outreach angle */}
-                <div className="bg-card border border-border rounded-xl p-5 border-l-4 border-l-accent">
-                  <p className="text-xs text-muted-foreground font-medium mb-1">AI-Detected Opportunity Angle</p>
-                  <p className="text-sm text-foreground">{selectedLead.outreachAngle}</p>
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-md border-l-4 border-l-amber-400">
+                  <p className="text-xs font-semibold text-slate-600 mb-2">AI-Detected Opportunity Angle</p>
+                  <p className="text-sm text-slate-700 leading-relaxed">{selectedLead.outreachAngle}</p>
                 </div>
 
                 {/* Email Generator */}
-                <div className="bg-card border border-border rounded-xl p-5 space-y-4">
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-md space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-display font-semibold text-foreground flex items-center gap-2">
-                      <Mail className="w-4 h-4 text-primary" /> Email Generator
+                    <h3 className="font-semibold text-slate-900 flex items-center gap-2">
+                      <Mail className="w-4 h-4 text-purple-600" /> Email Generator
                     </h3>
                     <RAGIndicator
                       useCasesRetrieved={selectedLead.suggestedUseCases.length}
@@ -448,6 +491,10 @@ const Outreach = () => {
                   )}
                   {selectedLead.decisionMakers.length > 0 ? (
                     <EmailGenerator
+                      useCasesRetrieved={selectedLead.suggestedUseCases.length}
+                      caseStudiesRetrieved={selectedLead.suggestedUseCases.filter(
+                        (uc) => uc.id.includes('cs-'),
+                      ).length}
                       contacts={selectedLead.decisionMakers.map(dm => ({
                         id: dm.id,
                         name: dm.name || dm.role,
@@ -480,13 +527,23 @@ const Outreach = () => {
                 </div>
 
                 {/* Automation options */}
-                <div className="bg-card border border-border rounded-xl p-5">
-                  <h3 className="font-display font-semibold text-foreground text-sm mb-3">Automation</h3>
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-md">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="font-semibold text-slate-900 text-sm">Automation</h3>
+                    <Badge
+                      variant={crmStatus.connected ? 'default' : 'secondary'}
+                      className={crmStatus.connected ? "text-xs font-normal bg-purple-500 hover:bg-purple-600 text-white" : "text-xs font-normal"}
+                    >
+                      CRM: {crmStatus.connected && crmStatus.platform
+                        ? `Connected (${crmStatus.platform.charAt(0).toUpperCase() + crmStatus.platform.slice(1)})`
+                        : 'Not connected'}
+                    </Badge>
+                  </div>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                     <Button
                       variant="outline"
                       size="sm"
-                      className="gap-1 text-xs"
+                      className="gap-1.5 text-xs border-slate-200 hover:bg-slate-50 text-slate-700"
                       disabled={isAutoSending || !selectedLead}
                       onClick={handleAutoSend}
                     >
@@ -496,7 +553,7 @@ const Outreach = () => {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="gap-1 text-xs"
+                      className="gap-1.5 text-xs border-slate-200 hover:bg-slate-50 text-slate-700"
                       onClick={handleFollowUp}
                       disabled={!selectedLead}
                     >
@@ -505,7 +562,7 @@ const Outreach = () => {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="gap-1 text-xs"
+                      className="gap-1.5 text-xs border-slate-200 hover:bg-slate-50 text-slate-700"
                       onClick={handleSentiment}
                       disabled={!selectedLead}
                     >
@@ -514,7 +571,7 @@ const Outreach = () => {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="gap-1 text-xs"
+                      className="gap-1.5 text-xs border-slate-200 hover:bg-slate-50 text-slate-700"
                       onClick={handleCRMExport}
                       disabled={!selectedLead}
                     >
@@ -530,10 +587,11 @@ const Outreach = () => {
                 </div>
               </>
             ) : (
-              <div className="flex items-center justify-center h-96 bg-card border border-border rounded-xl">
-                <div className="text-center space-y-2">
-                  <Mail className="w-10 h-10 text-muted-foreground mx-auto" />
-                  <p className="text-muted-foreground">Select a contact to generate personalized outreach</p>
+              <div className="flex items-center justify-center h-96 bg-white border border-slate-200 rounded-2xl shadow-md">
+                <div className="text-center space-y-3">
+                  <Mail className="w-12 h-12 text-slate-300 mx-auto" />
+                  <p className="text-slate-500 font-medium">Select a contact to generate personalized outreach</p>
+                  <p className="text-sm text-slate-400">Choose a contact from the list to see AI intelligence and generate emails</p>
                 </div>
               </div>
             )}

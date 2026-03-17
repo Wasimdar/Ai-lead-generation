@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Separator } from '@/components/ui/separator';
 import { 
   Select,
   SelectContent,
@@ -12,7 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Shield, Bell, Database, Key, Loader2, CheckCircle2, XCircle } from 'lucide-react';
+import { Shield, Bell, Layers, Key, Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { fetchUserSettings, updateUserSettings, verifyCRM, disconnectCRM, UserSettings } from '@/api/settings';
 
@@ -156,36 +155,37 @@ const Settings = () => {
   return (
     <div>
       <AppHeader title="Settings" subtitle="Configure your LeadMiner AI preferences" />
-      <div className="p-6 max-w-3xl space-y-8">
-        <section className="bg-card border border-border rounded-xl p-6 space-y-4 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-2">
-            <Shield className="w-5 h-5 text-primary" />
-            <h2 className="font-display font-semibold text-foreground">Ethical Data Usage</h2>
+      <div className="p-8 max-w-2xl space-y-6">
+        <section className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center">
+              <Shield className="w-5 h-5 text-purple-600" />
+            </div>
+            <h2 className="font-semibold text-slate-900 text-lg">Ethical Data Usage</h2>
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-slate-600 mb-5">
             LeadMiner AI uses only publicly available information. We avoid restricted, private, or login-based data,
             and are transparent about data sources and confidence levels.
           </p>
-          <Separator />
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <Label className="text-sm cursor-pointer" htmlFor="verified-sources">Only use verified public data sources</Label>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between py-2">
+              <Label className="text-sm cursor-pointer text-slate-700" htmlFor="verified-sources">Only use verified public data sources</Label>
               <Switch
                 id="verified-sources"
                 checked={settings.only_verified_sources}
                 onCheckedChange={(val) => updateSetting('only_verified_sources', val)}
               />
             </div>
-            <div className="flex items-center justify-between">
-              <Label className="text-sm cursor-pointer" htmlFor="conf-indicators">Show confidence indicators on all data</Label>
+            <div className="flex items-center justify-between py-2">
+              <Label className="text-sm cursor-pointer text-slate-700" htmlFor="conf-indicators">Show confidence indicators on all data</Label>
               <Switch
                 id="conf-indicators"
                 checked={settings.show_confidence_indicators}
                 onCheckedChange={(val) => updateSetting('show_confidence_indicators', val)}
               />
             </div>
-            <div className="flex items-center justify-between">
-              <Label className="text-sm cursor-pointer" htmlFor="rate-limits">Respect platform rate limits</Label>
+            <div className="flex items-center justify-between py-2">
+              <Label className="text-sm cursor-pointer text-slate-700" htmlFor="rate-limits">Respect platform rate limits</Label>
               <Switch
                 id="rate-limits"
                 checked={settings.respect_rate_limits}
@@ -195,30 +195,32 @@ const Settings = () => {
           </div>
         </section>
 
-        <section className="bg-card border border-border rounded-xl p-6 space-y-4 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-2">
-            <Bell className="w-5 h-5 text-primary" />
-            <h2 className="font-display font-semibold text-foreground">Notifications</h2>
+        <section className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center">
+              <Bell className="w-5 h-5 text-purple-600" />
+            </div>
+            <h2 className="font-semibold text-slate-900 text-lg">Notifications</h2>
           </div>
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <Label className="text-sm cursor-pointer" htmlFor="notify-hp">New high-priority leads</Label>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between py-2">
+              <Label className="text-sm cursor-pointer text-slate-700" htmlFor="notify-hp">New high-priority leads</Label>
               <Switch
                 id="notify-hp"
                 checked={settings.notify_high_priority_leads}
                 onCheckedChange={(val) => updateSetting('notify_high_priority_leads', val)}
               />
             </div>
-            <div className="flex items-center justify-between">
-              <Label className="text-sm cursor-pointer" htmlFor="notify-replies">Email reply notifications</Label>
+            <div className="flex items-center justify-between py-2">
+              <Label className="text-sm cursor-pointer text-slate-700" htmlFor="notify-replies">Email reply notifications</Label>
               <Switch
                 id="notify-replies"
                 checked={settings.notify_email_replies}
                 onCheckedChange={(val) => updateSetting('notify_email_replies', val)}
               />
             </div>
-            <div className="flex items-center justify-between">
-              <Label className="text-sm cursor-pointer" htmlFor="notify-weekly">Weekly discovery digest</Label>
+            <div className="flex items-center justify-between py-2">
+              <Label className="text-sm cursor-pointer text-slate-700" htmlFor="notify-weekly">Weekly discovery digest</Label>
               <Switch
                 id="notify-weekly"
                 checked={settings.weekly_discovery_digest}
@@ -228,24 +230,17 @@ const Settings = () => {
           </div>
         </section>
 
-        <section className="bg-card border border-border rounded-xl p-6 space-y-4 shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-2">
-            <Database className="w-5 h-5 text-primary" />
-            <h2 className="font-display font-semibold text-foreground">Integrations</h2>
+        <section className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center">
+              <Layers className="w-5 h-5 text-purple-600" />
+            </div>
+            <h2 className="font-semibold text-slate-900 text-lg">Integrations</h2>
           </div>
           
           {/* CRM Integration */}
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <Label className="text-sm font-medium">CRM Integration</Label>
-              {settings.crm_connected && settings.crm_type && (
-                <div className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Connected to {settings.crm_type.charAt(0).toUpperCase() + settings.crm_type.slice(1)}</span>
-                </div>
-              )}
-            </div>
-            
+            <p className="text-sm font-medium text-slate-600">CRM Integration</p>
             {!settings.crm_connected ? (
               <div className="space-y-3">
                 <div className="space-y-2">
@@ -264,15 +259,20 @@ const Settings = () => {
                 <div className="space-y-2">
                   <Label className="text-sm">API Key</Label>
                   <Input
-                    placeholder="Enter API key"
+                    placeholder={selectedCRM === 'hubspot' ? 'Private App access token (Legacy Apps → Create Private App)' : 'Enter API key'}
                     type="password"
                     className="bg-muted"
                     value={crmApiKey}
                     onChange={(e) => setCrmApiKey(e.target.value)}
                   />
+                  {selectedCRM === 'hubspot' && (
+                    <p className="text-xs text-slate-500">
+                      Use a Legacy Private App token: Development → Legacy Apps → Create Private App → Auth tab → Copy access token. Add scopes: crm.objects.contacts.read, crm.objects.contacts.write.
+                    </p>
+                  )}
                 </div>
                 <Button
-                  className="gradient-primary text-primary-foreground min-w-[140px] shadow-lg hover:shadow-xl transition-all active:scale-95"
+                  className="bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white min-w-[140px]"
                   onClick={handleVerifyCRM}
                   disabled={verifying || !selectedCRM || !crmApiKey.trim()}
                 >
@@ -291,13 +291,16 @@ const Settings = () => {
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="p-4 bg-muted rounded-lg border border-border">
-                  <div className="flex items-center justify-between">
+                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                  <div className="flex items-center justify-between gap-4">
                     <div>
-                      <p className="text-sm font-medium">
-                        {settings.crm_type?.charAt(0).toUpperCase() + settings.crm_type?.slice(1)} CRM
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-1">
+                      <div className="flex items-center gap-2 text-green-600">
+                        <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                        <span className="text-sm font-medium">
+                          Connected to {settings.crm_type?.charAt(0).toUpperCase() + settings.crm_type?.slice(1)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
                         API key is securely stored and verified
                       </p>
                     </div>
@@ -306,6 +309,7 @@ const Settings = () => {
                       size="sm"
                       onClick={handleDisconnectCRM}
                       disabled={disconnecting}
+                      className="flex-shrink-0"
                     >
                       {disconnecting ? (
                         <>
@@ -325,23 +329,20 @@ const Settings = () => {
             )}
           </div>
 
-          <Separator />
-
-          {/* LinkedIn Integration */}
-          <div className="space-y-2">
-            <Label className="text-sm">LinkedIn API Key</Label>
+          <div className="pt-4 mt-4 border-t border-slate-200">
+            <p className="text-sm font-medium text-slate-600 mb-2">LinkedIn API Key</p>
             <Input
               placeholder="Enter API key"
               type="password"
-              className="bg-muted"
+              className="bg-slate-50 border-slate-200"
               value={settings.linkedin_api_key || ''}
               onChange={(e) => updateSetting('linkedin_api_key', e.target.value)}
             />
           </div>
 
-          <div className="pt-4">
+          <div className="pt-6">
             <Button
-              className="gradient-primary text-primary-foreground min-w-[140px] shadow-lg hover:shadow-xl transition-all active:scale-95"
+              className="bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white min-w-[140px]"
               onClick={handleSave}
               disabled={saving}
             >

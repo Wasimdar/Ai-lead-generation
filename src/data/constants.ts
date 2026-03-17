@@ -15,11 +15,14 @@ export const industries = [
 ] as const;
 
 export const geographies = [
+  'North America',
   'United States',
   'Canada',
+  'Europe',
   'United Kingdom',
   'Germany',
   'France',
+  'Asia Pacific',
   'India',
   'Singapore',
   'Australia',

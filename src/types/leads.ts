@@ -1,13 +1,16 @@
-export type Industry = 
-  | 'BFSI' | 'Retail' | 'Manufacturing' | 'Healthcare' 
+export type Industry =
+  | 'BFSI' | 'Retail' | 'Manufacturing' | 'Healthcare'
   | 'SaaS' | 'Logistics' | 'Education' | 'Energy';
 
 export type Geography =
+  | 'North America'
   | 'United States'
   | 'Canada'
+  | 'Europe'
   | 'United Kingdom'
   | 'Germany'
   | 'France'
+  | 'Asia Pacific'
   | 'India'
   | 'Singapore'
   | 'Australia';
@@ -112,4 +115,6 @@ export interface DashboardStats {
   responseRate: number;
   avgMqlScore: number;
   validatedLeads: number;
+  activeOutreach?: number;
+  qualifiedMqls?: number;
 }

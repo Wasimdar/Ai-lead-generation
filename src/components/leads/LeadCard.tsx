@@ -64,7 +64,7 @@ export function LeadCard({ lead, index = 0 }: LeadCardProps) {
             {lead.mqlTag}
           </Badge>
           <span className="text-xs text-muted-foreground flex items-center gap-1">
-            <TrendingUp className="w-3 h-3" /> MQL: {lead.mqlScore}
+            <TrendingUp className="w-3 h-3" /> MQL: {Math.round(lead.mqlScore)}
           </span>
         </div>
         <div className="flex items-center gap-1">

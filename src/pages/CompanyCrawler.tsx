@@ -6,81 +6,47 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
-import { 
-  Globe, 
-  Search, 
-  Database, 
-  Loader2, 
-  CheckCircle, 
-  XCircle, 
-  ExternalLink,
+import {
+  Globe,
+  Search,
+  Database,
+  Loader2,
+  CheckCircle,
   Trash2,
   Sparkles,
   List,
   CheckSquare,
-  Square
+  Square,
+  ExternalLink,
 } from 'lucide-react';
 import { apiClient, getApiErrorMessage } from '@/api/client';
+import {
+  discoverLinks as discoverLinksApi,
+  crawlUrl,
+  vectorSearch,
+  fetchCrawledCompanies,
+  deleteCrawledCompany,
+} from '@/api/crawler';
+import type { DiscoveredLink, CrawlResponse, VectorSearchResult } from '@/api/crawler';
 import { cn } from '@/lib/utils';
-
-interface CrawledCompany {
-  id: number;
-  company_url: string;
-  company_name: string;
-  title: string;
-  content: string;
-  content_type: string;
-  page_count: number;
-  word_count: number;
-  crawled_at: string;
-  crawl_status: string;
-  error_message?: string;
-  embedding_generated: boolean;
-}
-
-interface SearchResult {
-  id: number;
-  company_url: string;
-  company_name: string;
-  title: string;
-  content_preview: string;
-  similarity_score: number;
-  crawled_at: string;
-}
-
-interface DiscoveredLink {
-  url: string;
-  title?: string;
-  description?: string;
-}
-
-interface DiscoverLinksResponse {
-  domain: string;
-  links: DiscoveredLink[];
-  total_found: number;
-  source: string;
-}
 
 const CompanyCrawler = () => {
   const [url, setUrl] = useState('');
   const [isCrawling, setIsCrawling] = useState(false);
-  const [crawlResult, setCrawlResult] = useState<CrawledCompany | null>(null);
+  const [crawlResult, setCrawlResult] = useState<CrawlResponse | null>(null);
   const [crawlError, setCrawlError] = useState<string | null>(null);
-  const [crawledCompanies, setCrawledCompanies] = useState<CrawledCompany[]>([]);
+  const [crawledCompanies, setCrawledCompanies] = useState<CrawlResponse[]>([]);
   const [isLoadingCompanies, setIsLoadingCompanies] = useState(false);
-  
-  // Link discovery
+
   const [discoveredLinks, setDiscoveredLinks] = useState<DiscoveredLink[]>([]);
   const [selectedUrls, setSelectedUrls] = useState<Set<string>>(new Set());
   const [isDiscovering, setIsDiscovering] = useState(false);
   const [discoverySource, setDiscoverySource] = useState<string>('');
   const [currentPage, setCurrentPage] = useState(1);
   const linksPerPage = 20;
-  
-  // Vector search
+
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searchResults, setSearchResults] = useState<VectorSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
@@ -90,9 +56,8 @@ const CompanyCrawler = () => {
   const loadCrawledCompanies = async () => {
     try {
       setIsLoadingCompanies(true);
-      // Request a higher limit so we can show many crawled URLs at once
-      const response = await apiClient.get('/api/crawler/companies?limit=500');
-      setCrawledCompanies(response.data);
+      const data = await fetchCrawledCompanies(500);
+      setCrawledCompanies(data);
     } catch (error) {
       console.error('Error loading crawled companies:', error);
     } finally {
@@ -105,28 +70,17 @@ const CompanyCrawler = () => {
       setCrawlError('Please enter a company URL');
       return;
     }
-
     try {
       setIsDiscovering(true);
       setCrawlError(null);
       setDiscoveredLinks([]);
       setSelectedUrls(new Set());
-
-      const response = await apiClient.post<DiscoverLinksResponse>(
-        '/api/crawler/discover',
-        {
-          url: url.trim(),
-          use_sitemap: true,
-          max_links: 100,
-        }
-      );
-
-      setDiscoveredLinks(response.data.links);
-      setDiscoverySource(response.data.source);
+      const response = await discoverLinksApi(url.trim(), true, 100);
+      setDiscoveredLinks(response.links);
+      setDiscoverySource(response.source);
       setCurrentPage(1);
     } catch (error: unknown) {
-      const errorMessage = getApiErrorMessage(error, 'Failed to discover links');
-      setCrawlError(errorMessage);
+      setCrawlError(getApiErrorMessage(error, 'Failed to discover links'));
     } finally {
       setIsDiscovering(false);
     }
@@ -137,44 +91,44 @@ const CompanyCrawler = () => {
       setCrawlError('Please enter a company URL');
       return;
     }
-
     try {
       setIsCrawling(true);
       setCrawlError(null);
       setCrawlResult(null);
-
-      const requestBody: any = {
+      const requestBody: {
+        url: string;
+        max_depth: number;
+        generate_embeddings: boolean;
+        selected_urls?: string[];
+      } = {
         url: url.trim(),
         max_depth: 1,
         generate_embeddings: true,
       };
-
-      // If URLs are selected, use them instead of max_depth
       if (selectedUrls.size > 0) {
         requestBody.selected_urls = Array.from(selectedUrls);
       }
-
-      const response = await apiClient.post('/api/crawler/crawl', requestBody);
-
-      setCrawlResult(response.data);
-      // Reload companies list
+      const result = await crawlUrl(url.trim(), {
+        maxDepth: 1,
+        selectedUrls: selectedUrls.size > 0 ? Array.from(selectedUrls) : undefined,
+        generateEmbeddings: true,
+      });
+      setCrawlResult(result);
       await loadCrawledCompanies();
-      // Clear selections after successful crawl
       setSelectedUrls(new Set());
     } catch (error: unknown) {
-      const errorMessage = getApiErrorMessage(error, 'Failed to crawl URL');
-      setCrawlError(errorMessage);
+      setCrawlError(getApiErrorMessage(error, 'Failed to crawl URL'));
     } finally {
       setIsCrawling(false);
     }
   };
 
-  const toggleUrlSelection = (url: string) => {
+  const toggleUrlSelection = (linkUrl: string) => {
     const newSelected = new Set(selectedUrls);
-    if (newSelected.has(url)) {
-      newSelected.delete(url);
+    if (newSelected.has(linkUrl)) {
+      newSelected.delete(linkUrl);
     } else {
-      newSelected.add(url);
+      newSelected.add(linkUrl);
     }
     setSelectedUrls(newSelected);
   };
@@ -184,7 +138,7 @@ const CompanyCrawler = () => {
     const endIdx = startIdx + linksPerPage;
     const pageLinks = discoveredLinks.slice(startIdx, endIdx);
     const newSelected = new Set(selectedUrls);
-    pageLinks.forEach(link => newSelected.add(link.url));
+    pageLinks.forEach((link) => newSelected.add(link.url));
     setSelectedUrls(newSelected);
   };
 
@@ -193,7 +147,7 @@ const CompanyCrawler = () => {
     const endIdx = startIdx + linksPerPage;
     const pageLinks = discoveredLinks.slice(startIdx, endIdx);
     const newSelected = new Set(selectedUrls);
-    pageLinks.forEach(link => newSelected.delete(link.url));
+    pageLinks.forEach((link) => newSelected.delete(link.url));
     setSelectedUrls(newSelected);
   };
 
@@ -203,19 +157,11 @@ const CompanyCrawler = () => {
   const currentPageLinks = discoveredLinks.slice(startIdx, endIdx);
 
   const handleVectorSearch = async () => {
-    if (!searchQuery.trim()) {
-      return;
-    }
-
+    if (!searchQuery.trim()) return;
     try {
       setIsSearching(true);
-      const response = await apiClient.post('/api/crawler/search', {
-        query: searchQuery.trim(),
-        limit: 10,
-        threshold: 0.5,
-      });
-
-      setSearchResults(response.data.results);
+      const response = await vectorSearch(searchQuery.trim(), 10, 0.5);
+      setSearchResults(response.results);
     } catch (error) {
       console.error('Error performing vector search:', error);
     } finally {
@@ -225,7 +171,7 @@ const CompanyCrawler = () => {
 
   const handleDelete = async (id: number) => {
     try {
-      await apiClient.delete(`/api/crawler/companies/${id}`);
+      await deleteCrawledCompany(id);
       await loadCrawledCompanies();
     } catch (error) {
       console.error('Error deleting company:', error);
@@ -234,16 +180,15 @@ const CompanyCrawler = () => {
 
   return (
     <div>
-      <AppHeader 
-        title="Company Data Crawler" 
-        subtitle="Crawl company websites and store in vector database for semantic search" 
+      <AppHeader
+        title="Company Crawler"
+        subtitle="Crawl company websites and store in vector database for semantic search"
       />
-      <div className="p-6 space-y-6">
-        {/* Crawl Input */}
-        <Card>
+      <div className="p-8 max-w-8xl mx-auto space-y-6">
+        <Card className="bg-white rounded-2xl border border-slate-200 shadow-md">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Globe className="w-5 h-5 text-primary" />
+              <Globe className="w-5 h-5 text-purple-600" />
               Crawl Company Website
             </CardTitle>
             <CardDescription>
@@ -258,12 +203,13 @@ const CompanyCrawler = () => {
                 onChange={(e) => setUrl(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && !isDiscovering && handleDiscoverLinks()}
                 disabled={isDiscovering || isCrawling}
+                className="rounded-xl"
               />
-              <Button 
-                onClick={handleDiscoverLinks} 
+              <Button
+                onClick={handleDiscoverLinks}
                 disabled={isDiscovering || isCrawling || !url.trim()}
                 variant="outline"
-                className="gap-2"
+                className="gap-2 rounded-xl"
               >
                 {isDiscovering ? (
                   <>
@@ -277,10 +223,10 @@ const CompanyCrawler = () => {
                   </>
                 )}
               </Button>
-              <Button 
-                onClick={handleCrawl} 
+              <Button
+                onClick={handleCrawl}
                 disabled={isCrawling || !url.trim() || (discoveredLinks.length > 0 && selectedUrls.size === 0)}
-                className="gap-2"
+                className="gap-2 rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white"
               >
                 {isCrawling ? (
                   <>
@@ -297,35 +243,25 @@ const CompanyCrawler = () => {
             </div>
 
             {crawlError && (
-              <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
                 {crawlError}
               </div>
             )}
 
             {discoveredLinks.length > 0 && (
-              <div className="rounded-md border border-primary/40 bg-primary/5 p-4 space-y-4">
+              <div className="rounded-xl border border-purple-200 bg-purple-50/30 p-4 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <List className="w-5 h-5 text-primary" />
-                    <h4 className="font-semibold text-primary">
+                    <List className="w-5 h-5 text-purple-600" />
+                    <h4 className="font-semibold text-purple-800">
                       Found {discoveredLinks.length} links ({discoverySource})
                     </h4>
                   </div>
                   <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={selectAll}
-                      className="text-xs"
-                    >
+                    <Button variant="outline" size="sm" onClick={selectAll} className="text-xs rounded-lg">
                       Select All (Page)
                     </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={deselectAll}
-                      className="text-xs"
-                    >
+                    <Button variant="outline" size="sm" onClick={deselectAll} className="text-xs rounded-lg">
                       Deselect All
                     </Button>
                   </div>
@@ -334,33 +270,33 @@ const CompanyCrawler = () => {
                   {currentPageLinks.map((link, idx) => (
                     <div
                       key={idx}
-                      className="flex items-start gap-2 p-2 rounded border hover:bg-accent cursor-pointer"
+                      className="flex items-start gap-2 p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer"
                       onClick={() => toggleUrlSelection(link.url)}
                     >
                       <div className="mt-1">
                         {selectedUrls.has(link.url) ? (
-                          <CheckSquare className="w-4 h-4 text-primary" />
+                          <CheckSquare className="w-4 h-4 text-purple-600" />
                         ) : (
-                          <Square className="w-4 h-4 text-muted-foreground" />
+                          <Square className="w-4 h-4 text-slate-400" />
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate">{link.title || link.url}</p>
-                        <p className="text-xs text-muted-foreground truncate">{link.url}</p>
+                        <p className="text-xs text-slate-500 truncate">{link.url}</p>
                       </div>
                     </div>
                   ))}
                 </div>
                 {totalPages > 1 && (
                   <div className="flex items-center justify-between">
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-slate-500">
                       Page {currentPage} of {totalPages}
                     </p>
                     <div className="flex gap-2">
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                         disabled={currentPage === 1}
                       >
                         Previous
@@ -368,7 +304,7 @@ const CompanyCrawler = () => {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                         disabled={currentPage === totalPages}
                       >
                         Next
@@ -377,8 +313,8 @@ const CompanyCrawler = () => {
                   </div>
                 )}
                 {selectedUrls.size > 0 && (
-                  <div className="pt-2 border-t">
-                    <p className="text-sm text-muted-foreground">
+                  <div className="pt-2 border-t border-slate-200">
+                    <p className="text-sm text-slate-600">
                       {selectedUrls.size} URL{selectedUrls.size !== 1 ? 's' : ''} selected
                     </p>
                   </div>
@@ -387,29 +323,31 @@ const CompanyCrawler = () => {
             )}
 
             {crawlResult && (
-              <div className="rounded-md border border-success/40 bg-success/10 p-4 space-y-2">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-2">
                 <div className="flex items-center gap-2">
-                  <CheckCircle className="w-5 h-5 text-success" />
-                  <h4 className="font-semibold text-success">Crawl Completed</h4>
+                  <CheckCircle className="w-5 h-5 text-emerald-600" />
+                  <h4 className="font-semibold text-emerald-800">Crawl Completed</h4>
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                   <div>
-                    <p className="text-muted-foreground">Company</p>
+                    <p className="text-slate-500">Company</p>
                     <p className="font-medium">{crawlResult.company_name || 'N/A'}</p>
                   </div>
                   <div>
-                    <p className="text-muted-foreground">Pages</p>
+                    <p className="text-slate-500">Pages</p>
                     <p className="font-medium">{crawlResult.page_count}</p>
                   </div>
                   <div>
-                    <p className="text-muted-foreground">Words</p>
+                    <p className="text-slate-500">Words</p>
                     <p className="font-medium">{crawlResult.word_count.toLocaleString()}</p>
                   </div>
                   <div>
-                    <p className="text-muted-foreground">Embedding</p>
-                    <Badge variant={crawlResult.embedding_generated ? "default" : "outline"}>
+                    <p className="text-slate-500">Embedding</p>
+                    <Badge variant={crawlResult.embedding_generated ? 'default' : 'outline'}>
                       {crawlResult.embedding_generated ? (
-                        <><Database className="w-3 h-3 mr-1" /> Generated</>
+                        <>
+                          <Database className="w-3 h-3 mr-1" /> Generated
+                        </>
                       ) : (
                         'Not Generated'
                       )}
@@ -422,13 +360,13 @@ const CompanyCrawler = () => {
         </Card>
 
         <Tabs defaultValue="companies" className="space-y-4">
-          <TabsList>
-            <TabsTrigger value="companies">
-              <Database className="w-4 h-4 mr-2" />
+          <TabsList className="rounded-xl">
+            <TabsTrigger value="companies" className="rounded-lg gap-2">
+              <Database className="w-4 h-4" />
               Crawled Companies ({crawledCompanies.length})
             </TabsTrigger>
-            <TabsTrigger value="search">
-              <Search className="w-4 h-4 mr-2" />
+            <TabsTrigger value="search" className="rounded-lg gap-2">
+              <Search className="w-4 h-4" />
               Vector Search
             </TabsTrigger>
           </TabsList>
@@ -437,18 +375,18 @@ const CompanyCrawler = () => {
             {isLoadingCompanies ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[...Array(4)].map((_, idx) => (
-                  <Skeleton key={idx} className="h-32 w-full" />
+                  <Skeleton key={idx} className="h-32 w-full rounded-xl" />
                 ))}
               </div>
             ) : crawledCompanies.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground">
-                <Database className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                <p>No companies crawled yet. Start by crawling a company URL above.</p>
+              <div className="text-center py-12 bg-white rounded-2xl border border-slate-200">
+                <Database className="w-12 h-12 mx-auto mb-4 text-slate-300" />
+                <p className="text-slate-500">No companies crawled yet. Start by crawling a company URL above.</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {crawledCompanies.map((company) => (
-                  <Card key={company.id}>
+                  <Card key={company.id} className="rounded-2xl border border-slate-200 shadow-md">
                     <CardHeader>
                       <div className="flex items-start justify-between">
                         <div className="flex-1">
@@ -469,7 +407,7 @@ const CompanyCrawler = () => {
                           variant="ghost"
                           size="sm"
                           onClick={() => handleDelete(company.id)}
-                          className="text-destructive hover:text-destructive"
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>
@@ -490,14 +428,14 @@ const CompanyCrawler = () => {
                         <Badge variant="outline">{company.word_count.toLocaleString()} words</Badge>
                       </div>
                       {company.title && (
-                        <p className="text-sm text-muted-foreground line-clamp-2">{company.title}</p>
+                        <p className="text-sm text-slate-600 line-clamp-2">{company.title}</p>
                       )}
                       {company.content && (
-                        <p className="text-xs text-muted-foreground line-clamp-3">
+                        <p className="text-xs text-slate-500 line-clamp-3">
                           {company.content.substring(0, 200)}...
                         </p>
                       )}
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-xs text-slate-500">
                         Crawled: {new Date(company.crawled_at).toLocaleDateString()}
                       </p>
                     </CardContent>
@@ -508,7 +446,7 @@ const CompanyCrawler = () => {
           </TabsContent>
 
           <TabsContent value="search" className="space-y-4">
-            <Card>
+            <Card className="rounded-2xl border border-slate-200 shadow-md">
               <CardHeader>
                 <CardTitle>Semantic Search</CardTitle>
                 <CardDescription>
@@ -523,8 +461,13 @@ const CompanyCrawler = () => {
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && !isSearching && handleVectorSearch()}
                     disabled={isSearching}
+                    className="rounded-xl"
                   />
-                  <Button onClick={handleVectorSearch} disabled={isSearching || !searchQuery.trim()}>
+                  <Button
+                    onClick={handleVectorSearch}
+                    disabled={isSearching || !searchQuery.trim()}
+                    className="rounded-xl bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white"
+                  >
                     {isSearching ? (
                       <>
                         <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -541,11 +484,11 @@ const CompanyCrawler = () => {
 
                 {searchResults.length > 0 && (
                   <div className="space-y-3">
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-sm text-slate-600">
                       Found {searchResults.length} similar companies
                     </p>
                     {searchResults.map((result) => (
-                      <Card key={result.id} className="border-l-4 border-l-primary">
+                      <Card key={result.id} className="border-l-4 border-l-purple-500 rounded-xl">
                         <CardContent className="pt-4">
                           <div className="flex items-start justify-between mb-2">
                             <div>
@@ -554,7 +497,7 @@ const CompanyCrawler = () => {
                                 href={result.company_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-xs text-primary hover:underline flex items-center gap-1"
+                                className="text-xs text-purple-600 hover:underline flex items-center gap-1"
                               >
                                 {result.company_url}
                                 <ExternalLink className="w-3 h-3" />
@@ -568,7 +511,7 @@ const CompanyCrawler = () => {
                           {result.title && (
                             <p className="text-sm font-medium mb-1">{result.title}</p>
                           )}
-                          <p className="text-xs text-muted-foreground">{result.content_preview}</p>
+                          <p className="text-xs text-slate-600">{result.content_preview}</p>
                         </CardContent>
                       </Card>
                     ))}

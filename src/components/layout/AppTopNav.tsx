@@ -1,90 +1,70 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard,
-  Search,
-  Users,
-  Mail,
-  Globe,
   Settings,
-  Zap,
+  LayoutGrid,
+  Search,
+  Mail,
+  GitBranch,
+  Users,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const navItems = [
-  { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/discover', icon: Search, label: 'Lead Discovery' },
-  { to: '/leads', icon: Users, label: 'Lead Pipeline' },
-  { to: '/outreach', icon: Mail, label: 'Outreach Hub' },
-  { to: '/crawler', icon: Globe, label: 'Company Crawler' },
-  { to: '/settings', icon: Settings, label: 'Settings' },
+  { to: '/', label: 'Dashboard', icon: LayoutGrid },
+  { to: '/discover', label: 'Lead Discovery', icon: Search },
+  { to: '/outreach', label: 'Outreach Hub', icon: Mail },
+  { to: '/leads', label: 'Lead Pipeline', icon: GitBranch },
+  { to: '/crawler', label: 'Company Crawler', icon: Users },
+  { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export function AppTopNav() {
   const location = useLocation();
 
   return (
-    <header className="fixed top-0 inset-x-0 z-40 border-b border-border/80 bg-background/95 backdrop-blur-md shadow-sm">
-      <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
+    <header className="fixed top-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
+      <div className="max-w-8xl mx-auto px-6 h-16 flex items-center justify-between">
         {/* Brand */}
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl gradient-primary flex items-center justify-center shadow-md">
-            <Zap className="w-4 h-4 text-primary-foreground" />
-          </div>
-          <div className="flex flex-col">
-            <span className="font-display font-semibold text-sm tracking-wide">
-              LeadMiner AI
-            </span>
-            <span className="text-[11px] text-muted-foreground">
-              AI-powered lead discovery & outreach
-            </span>
+          <img
+            src="/logo.png"
+            alt="LeadMiner AI"
+            className="w-9 h-9 object-contain flex-shrink-0"
+          />
+          <div className="flex flex-col leading-tight">
+            <span className="font-bold text-slate-900 text-lg">LeadMiner AI</span>
+            <span className="text-[10px] text-slate-500 font-medium">AI-powered lead discovery & outreach</span>
           </div>
         </div>
 
-        {/* Primary nav */}
-        <nav className="hidden md:flex items-center gap-1 rounded-full bg-muted px-2 py-1.5 border border-border/80 shadow-md">
+        {/* Primary nav - Centered */}
+        <nav className="hidden lg:flex items-center gap-2 flex-1 justify-center">
           {navItems.map((item) => {
             const isActive =
               location.pathname === item.to ||
               (item.to !== '/' && location.pathname.startsWith(item.to));
+            const Icon = item.icon;
 
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
                 className={cn(
-                  'flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide transition-all',
+                  'px-4 py-2.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-2',
                   isActive
-                    ? 'bg-primary text-primary-foreground shadow-md'
-                    : 'text-muted-foreground hover:text-foreground hover:bg-background'
+                    ? 'bg-gradient-to-r from-orange-500 via-orange-400 to-purple-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 )}
               >
-                <item.icon className="w-4 h-4" />
-                <span>{item.label}</span>
+                <Icon className={cn('w-4 h-4', isActive ? 'text-white' : 'text-slate-500')} />
+                {item.label}
               </NavLink>
             );
           })}
         </nav>
 
-        {/* Compact nav for mobile */}
-        <nav className="flex md:hidden items-center gap-1">
-          {navItems.map((item) => {
-            const isActive =
-              location.pathname === item.to ||
-              (item.to !== '/' && location.pathname.startsWith(item.to));
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={cn(
-                  'w-9 h-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-primary transition-colors border border-transparent',
-                  isActive && 'bg-primary/10 text-primary border-primary/40'
-                )}
-              >
-                <item.icon className="w-4 h-4" />
-              </NavLink>
-            );
-          })}
-        </nav>
+        {/* Spacer to balance layout (matches brand width) */}
+        <div className="hidden lg:block w-[200px]" aria-hidden />
       </div>
     </header>
   );

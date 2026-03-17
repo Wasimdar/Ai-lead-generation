@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/select';
 import {
   ArrowLeft, Building2, MapPin, Globe, CheckCircle, XCircle,
-  Lightbulb, Target, Users, Save, Pencil
+  Lightbulb, Target, Users, Save, Pencil, Mail
 } from 'lucide-react';
 import { IndustryResearch } from '@/components/research/IndustryResearch';
 import { RAGIndicator } from '@/components/agents/RAGIndicator';
@@ -244,6 +244,14 @@ const LeadDetail = () => {
                   disabled={isSaving}
                 >
                   <XCircle className="w-3 h-3" /> Reject
+                </Button>
+                <Button
+                  variant="default"
+                  size="sm"
+                  className="gap-1 bg-purple-600 hover:bg-purple-700"
+                  onClick={() => navigate(`/outreach?leadId=${lead.id}`)}
+                >
+                  <Mail className="w-3 h-3" /> Start Outreach
                 </Button>
                 <Button
                   variant="outline"

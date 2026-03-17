@@ -48,6 +48,8 @@ interface EmailGeneratorProps {
   signalsCount?: number;
   engagementLevel?: string;
   decisionMakerRoles?: string[];
+  useCasesRetrieved?: number;
+  caseStudiesRetrieved?: number;
 }
 
 const tones: EmailTone[] = ['Professional', 'Consultative', 'Conversational'];
@@ -68,6 +70,8 @@ export function EmailGenerator({
   signalsCount,
   engagementLevel,
   decisionMakerRoles,
+  useCasesRetrieved = 0,
+  caseStudiesRetrieved = 0,
 }: EmailGeneratorProps) {
   const [tone, setTone] = useState<EmailTone>('Professional');
   const [length, setLength] = useState<EmailLength>('Comprehensive');
@@ -235,10 +239,13 @@ export function EmailGenerator({
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-slate-600">
           Emails are generated using <strong>RAG</strong> - relevant use cases are retrieved from our vector database before generation.
         </p>
-        <RAGIndicator useCasesRetrieved={3} caseStudiesRetrieved={1} />
+        <RAGIndicator
+          useCasesRetrieved={useCasesRetrieved}
+          caseStudiesRetrieved={caseStudiesRetrieved}
+        />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <OptionGroup label="Tone" options={tones} selected={tone} onSelect={(t) => setTone(t as EmailTone)} />
@@ -255,7 +262,7 @@ export function EmailGenerator({
       <Button
         onClick={handleGenerate}
         disabled={isGenerating}
-        className="w-full gap-2 gradient-primary text-primary-foreground hover:opacity-90 transition-opacity"
+        className="w-full gap-2 h-12 bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white font-semibold rounded-xl"
       >
         <Wand2 className="w-4 h-4" /> {isGenerating ? 'Generating...' : 'Generate Email'}
       </Button>
@@ -267,7 +274,7 @@ export function EmailGenerator({
               <div>
                 <p className="text-xs text-muted-foreground font-medium">AI MQL Qualification (Outreach)</p>
                 <p className="text-sm text-foreground">
-                  {mqlScore !== null ? `Score: ${mqlScore}` : 'Score: n/a'}{mqlTag ? ` • ${mqlTag}` : ''}
+                  {mqlScore !== null ? `Score: ${Math.round(mqlScore)}` : 'Score: n/a'}{mqlTag ? ` • ${mqlTag}` : ''}
                 </p>
               </div>
               {geography && (
@@ -341,7 +348,7 @@ export function EmailGenerator({
               </p>
             )}
           </div>
-          <div className="bg-card border border-border rounded-xl p-5">
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
             <div className="flex items-center justify-between mb-3">
               <p className="text-xs text-muted-foreground font-medium">Subject</p>
               <div className="flex gap-1">
@@ -398,13 +405,18 @@ function OptionGroup({ label, options, selected, onSelect }: {
 }) {
   return (
     <div>
-      <p className="text-xs font-medium text-muted-foreground mb-2">{label}</p>
-      <div className="flex flex-wrap gap-1.5">
+      <p className="text-xs font-semibold text-slate-600 mb-2">{label}</p>
+      <div className="flex flex-wrap gap-2">
         {options.map(opt => (
           <Badge
             key={opt}
             variant={selected === opt ? "default" : "outline"}
-            className={cn("cursor-pointer text-xs", selected === opt && "bg-primary text-primary-foreground")}
+            className={cn(
+              "cursor-pointer text-xs border-slate-200 transition-colors",
+              selected === opt
+                ? "bg-purple-500 hover:bg-purple-600 text-white border-purple-500"
+                : "text-slate-600 hover:bg-slate-50"
+            )}
             onClick={() => onSelect(opt)}
           >
             {opt}

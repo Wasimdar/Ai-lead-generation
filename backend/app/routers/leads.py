@@ -230,7 +230,7 @@ async def discover_leads(
                 description=company.description,
                 priority=intel.get("priority", "Medium"),
                 status="New",
-                mql_score=adjusted_mql,
+                mql_score=round(adjusted_mql, 1),
                 mql_tag=intel.get("mql_tag", "Warm Lead"),
                 outreach_angle=intel.get(
                     "outreach_angle",

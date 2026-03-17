@@ -43,6 +43,7 @@ export interface ApiLeadIntelligence {
     email_pattern?: string;  // Pattern used to generate email
     is_email_original?: string;  // "true" for original, "false" for pattern-generated
     linkedin_url?: string;
+    phone?: string;
   }>;
   suggested_use_cases: Array<{
     id: string;
@@ -102,6 +103,7 @@ export function companyToLead(company: ApiLeadIntelligence): Lead {
       email: d.email,
       emailConfidence: d.email_confidence,
       linkedinUrl: d.linkedin_url,
+      phone: d.phone,
     })),
     suggestedUseCases: (company.suggested_use_cases || []).map((u) => ({
       id: u.id,
@@ -112,7 +114,7 @@ export function companyToLead(company: ApiLeadIntelligence): Lead {
     outreachAngle:
       company.outreach_angle ||
       'AI-discovered opportunity lead. Use this lead as a starting point and refine with your own research.',
-    mqlScore: company.mql_score ?? 70,
+    mqlScore: Math.round(Number(company.mql_score) || 70),
     mqlTag: (company.mql_tag as MQLTag) || DEFAULT_MQL_TAG,
     createdAt,
     lastUpdated,

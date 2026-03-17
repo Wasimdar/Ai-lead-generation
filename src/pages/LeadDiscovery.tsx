@@ -1,12 +1,9 @@
 import { useState, useMemo, useEffect } from 'react';
-import { AppHeader } from '@/components/layout/AppHeader';
-import { LeadCard } from '@/components/leads/LeadCard';
 import { Industry, Geography, CompanySize, PriorityLevel, Lead, ServiceType, MQLTag, Signal } from '@/types/leads';
-import { Sparkles, Target } from 'lucide-react';
+import { Sparkles, Filter, Zap, Search } from 'lucide-react';
 import { AgentWorkflow } from '@/components/agents/AgentWorkflow';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
@@ -17,8 +14,10 @@ import {
   SelectItem,
   SelectValue,
 } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
 import { industries, geographies, companySizes, serviceTypes } from '@/data/constants';
 import { apiClient, getApiErrorMessage } from '@/api/client';
+import { DiscoveryLeadCard } from '@/components/leads/DiscoveryLeadCard';
 
 const LeadDiscovery = () => {
   const phaseOneIndustries = industries.filter((i) =>
@@ -44,6 +43,7 @@ const LeadDiscovery = () => {
   const [error, setError] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState<string>('');
   const [completedSteps, setCompletedSteps] = useState<string[]>([]);
+  const [filtersOpen, setFiltersOpen] = useState(true);
 
   const filteredLeads = useMemo(() => {
     return leads.filter(lead => {
@@ -104,12 +104,8 @@ const LeadDiscovery = () => {
 
   const handleSearch = async () => {
     // Basic client-side validation
-    if (!filters.industries[0]) {
-      setError('Please select an industry before starting mining.');
-      return;
-    }
-    if (!filters.geographies.length) {
-      setError('Please select at least one country before starting mining.');
+    if (!filters.industries.length) {
+      setError('Please select at least one industry before starting mining.');
       return;
     }
 
@@ -121,7 +117,7 @@ const LeadDiscovery = () => {
 
       const response = await apiClient.post('/api/leads/discover', {
         industry: filters.industries[0] || 'BFSI',
-        geography: filters.geographies.length ? filters.geographies.join(', ') : 'United States',
+        geography: filters.geographies.length ? filters.geographies.join(', ') : 'North America',
         size: filters.companySizes[0] || 'Mid-Market',
         service_types: filters.serviceTypes,
         limit: numLeads,
@@ -232,7 +228,7 @@ const LeadDiscovery = () => {
           relevance: u.relevance,
         })),
         outreachAngle: item.outreach_angle,
-        mqlScore: item.mql_score,
+        mqlScore: Math.round(Number(item.mql_score) || 70),
         mqlTag: item.mql_tag as MQLTag,
         createdAt: new Date().toISOString(),
         lastUpdated: new Date().toISOString(),
@@ -266,289 +262,174 @@ const LeadDiscovery = () => {
     }
   };
 
+  const phaseOneIndustriesExtended = ['SaaS', 'Healthcare', 'BFSI', 'Retail', 'Manufacturing', 'E-commerce', 'Technology', 'Logistics', 'Telecommunications'];
+
   return (
-    <div>
-      <AppHeader title="Lead Discovery" subtitle="AI-powered opportunity search across industries" />
-      <div className="p-6 space-y-6">
-        <div className="bg-card border border-border rounded-xl p-5 flex items-center gap-4">
-          <div className="w-10 h-10 rounded-lg gradient-primary flex items-center justify-center flex-shrink-0">
-            <Sparkles className="w-5 h-5 text-primary-foreground" />
-          </div>
-          <div className="flex-1">
-            <h3 className="font-display font-semibold text-foreground">AI Discovery Agent</h3>
-            <p className="text-sm text-muted-foreground">
-              Select industries and filters below. The AI agent analyzes public signals to identify companies
-              ready for AI adoption.
-            </p>
-          </div>
-          <Button onClick={handleSearch} className="flex-shrink-0" disabled={isLoading}>
-            <Sparkles className="w-4 h-4 mr-2" />
-            {isLoading ? 'Discovering...' : 'Discover Leads'}
-          </Button>
+    <div className="p-8 max-w-8xl mx-auto space-y-6">
+      {/* Page Header */}
+      <div>
+        <h1 className="text-3xl font-bold text-slate-900">Lead Discovery</h1>
+        <p className="text-slate-500 mt-1">AI-powered opportunity search and qualification</p>
+      </div>
+
+      {/* Search Bar + Actions */}
+      <div className="flex items-center gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+          <Input
+            placeholder="Search companies, industries, or signals..."
+            value={filters.query}
+            onChange={(e) => setFilters((prev) => ({ ...prev, query: e.target.value }))}
+            className="pl-12 h-12 rounded-xl border-slate-200 text-base"
+          />
         </div>
-        {/* Configure search card – Streamlit-style */}
-        <div className="bg-card border border-border rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Target className="w-4 h-4 text-primary" />
-              <h3 className="font-display font-semibold text-foreground text-sm">Configure search</h3>
-            </div>
-          </div>
+        <Button
+          variant="outline"
+          size="lg"
+          className={`h-12 px-5 rounded-xl gap-2 ${filtersOpen ? 'border-orange-400 bg-orange-50 text-orange-700' : 'border-slate-200'}`}
+          onClick={() => setFiltersOpen(!filtersOpen)}
+        >
+          <Filter className="w-4 h-4" />
+          Filters
+        </Button>
+        <Button
+          size="lg"
+          className="h-12 px-5 rounded-xl gap-2 bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white"
+          onClick={handleSearch}
+          disabled={isLoading}
+        >
+          <Zap className="w-4 h-4" />
+          AI Search
+        </Button>
+      </div>
 
-          {/* Row 1: Industry / Service Type / Company Size */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Filter Panel */}
+      {filtersOpen && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">Industry</p>
-              <Select
-                value={filters.industries[0] ?? ''}
-                onValueChange={(value) =>
-                  setFilters((prev) => ({ ...prev, industries: [value as Industry] }))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose industry" />
-                </SelectTrigger>
-                <SelectContent>
-                  {phaseOneIndustries.map((ind) => (
-                    <SelectItem key={ind} value={ind}>
-                      {ind}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">Service types</p>
-              <div className="flex flex-wrap gap-1.5">
-                {serviceTypes.map((service) => {
-                  const selected = filters.serviceTypes.includes(service as ServiceType);
+              <p className="text-sm font-semibold text-slate-600 mb-3">Industries</p>
+              <div className="space-y-2">
+                {phaseOneIndustriesExtended.map((ind) => {
+                  const checked = filters.industries.includes(ind as Industry);
                   return (
-                    <Badge
-                      key={service}
-                      variant={selected ? 'default' : 'outline'}
-                      className={`cursor-pointer text-xs ${
-                        selected ? 'bg-primary text-primary-foreground' : ''
-                      }`}
-                      onClick={() =>
-                        setFilters((prev) => {
-                          const exists = prev.serviceTypes.includes(service as ServiceType);
-                          const next = exists
-                            ? prev.serviceTypes.filter((s) => s !== service)
-                            : [...prev.serviceTypes, service as ServiceType];
-                          return { ...prev, serviceTypes: next };
-                        })
-                      }
-                    >
-                      {service}
-                    </Badge>
+                    <label key={ind} className="flex items-center gap-2 cursor-pointer">
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() =>
+                          setFilters((prev) => {
+                            const exists = prev.industries.includes(ind as Industry);
+                            const next = exists
+                              ? prev.industries.filter((i) => i !== ind)
+                              : [...prev.industries, ind as Industry];
+                            return { ...prev, industries: next };
+                          })
+                        }
+                      />
+                      <span className="text-sm text-slate-700">{ind}</span>
+                    </label>
                   );
                 })}
               </div>
             </div>
-
             <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">Company size</p>
+              <p className="text-sm font-semibold text-slate-600 mb-3">Geography</p>
               <Select
-                value={filters.companySizes[0] ?? 'Any size'}
+                value={filters.geographies[0] ?? 'North America'}
+                onValueChange={(value) =>
+                  setFilters((prev) => ({ ...prev, geographies: [value as Geography] }))
+                }
+              >
+                <SelectTrigger className="rounded-xl">
+                  <SelectValue placeholder="Select region" />
+                </SelectTrigger>
+                <SelectContent>
+                  {geographies.map((g) => (
+                    <SelectItem key={g} value={g}>{g}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-600 mb-3">Company Size</p>
+              <Select
+                value={filters.companySizes[0] ?? 'Mid-Market'}
                 onValueChange={(value) =>
                   setFilters((prev) => ({
                     ...prev,
-                    companySizes: value === 'Any size' ? [] : [value as CompanySize],
+                    companySizes: value === 'Any' ? [] : [value as CompanySize],
                   }))
                 }
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Any size" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Any size">Any size</SelectItem>
-                  {companySizes.map((size) => (
-                    <SelectItem key={size} value={size}>
-                      {size}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Row 2: Countries / Cities / Additional cities */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">Cities (optional)</p>
-              <Input
-                placeholder="e.g. London, Toronto"
-                value={cities.join(', ')}
-                onChange={(e) => setCities(e.target.value.split(',').map((c) => c.trim()).filter(Boolean))}
-              />
-            </div>
-            <div className="md:col-span-2">
-              <p className="text-xs font-medium text-muted-foreground mb-1">Additional cities</p>
-              <Input
-                placeholder="e.g. Berlin, Dubai"
-                value={additionalCities}
-                onChange={(e) => setAdditionalCities(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">Countries</p>
-              <div className="flex flex-wrap gap-1.5">
-                {geographies.map((country) => {
-                  const selected = filters.geographies.includes(country as Geography);
-                  return (
-                    <Badge
-                      key={country}
-                      variant={selected ? 'default' : 'outline'}
-                      className={`cursor-pointer text-xs ${
-                        selected ? 'bg-primary text-primary-foreground' : ''
-                      }`}
-                      onClick={() =>
-                        setFilters((prev) => {
-                          const exists = prev.geographies.includes(country as Geography);
-                          const geos = exists
-                            ? prev.geographies.filter((g) => g !== country)
-                            : [...prev.geographies, country as Geography];
-                          return { ...prev, geographies: geos };
-                        })
-                      }
-                    >
-                      {country}
-                    </Badge>
-                  );
-                })}
-              </div>
-            </div>
-
-          </div>
-
-          {/* Row 3: Intent signal / strict sources */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">Intent signal</p>
-              <Select
-                value={intentSignal}
-                onValueChange={(value: 'Any' | 'Good' | 'Limited' | 'Research') => setIntentSignal(value)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Any" />
+                <SelectTrigger className="rounded-xl">
+                  <SelectValue placeholder="Select size" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Any">Any</SelectItem>
-                  <SelectItem value="Good">Good</SelectItem>
-                  <SelectItem value="Limited">Limited</SelectItem>
-                  <SelectItem value="Research">Research</SelectItem>
+                  <SelectItem value="Startup">Startup</SelectItem>
+                  <SelectItem value="SMB">SMB</SelectItem>
+                  <SelectItem value="Mid-Market">Mid-Market (200-500)</SelectItem>
+                  <SelectItem value="Enterprise">Enterprise (1000+)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex items-center gap-2 md:justify-end">
-              <Switch
-                checked={strictSourcesOnly}
-                onCheckedChange={(val) => setStrictSourcesOnly(!!val)}
-              />
-              <span className="text-xs text-muted-foreground">Strict official sources only</span>
-            </div>
           </div>
-
-          {/* Row 4: Number of leads / Researcher name */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <p className="text-xs font-medium text-muted-foreground">Number of leads</p>
-                <span className="text-xs text-muted-foreground">{numLeads}</span>
-              </div>
-              <Slider
-                value={[numLeads]}
-                min={2}
-                max={200}
-                step={5}
-                onValueChange={(vals) => setNumLeads(vals[0] ?? 20)}
-              />
-            </div>
-            <div>
-              <p className="text-xs font-medium text-muted-foreground mb-1">
-                Researcher name (optional)
-              </p>
-              <Input
-                placeholder="e.g. John Doe"
-                value={researcherName}
-                onChange={(e) => setResearcherName(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <p className="text-xs text-muted-foreground">
-            Search: {filters.industries[0] ?? 'All industries'} ·{' '}
-            {filters.geographies.length || 0} countries
-          </p>
-
           {error && (
-            <div className="mt-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {error}
             </div>
           )}
-
-          <div className="pt-3 border-t border-border flex justify-center gap-3">
-            <Button
-              onClick={handleSearch}
-              className="min-w-[220px] gap-2 gradient-primary text-primary-foreground"
-              disabled={isLoading}
-            >
-              <Sparkles className="w-4 h-4" />
-              {isLoading ? 'Starting mining...' : 'Start Mining'}
-            </Button>
-            <Button
-              variant="outline"
-              className="text-xs"
-              disabled={isLoading}
-              onClick={() => {
-                setLeads([]);
-                setFilters({
-                  industries: [],
-                  geographies: [],
-                  companySizes: [],
-                  serviceTypes: [],
-                  priorities: [],
-                  query: '',
-                });
-                setCities([]);
-                setAdditionalCities('');
-                setIntentSignal('Any');
-                setStrictSourcesOnly(true);
-                setNumLeads(20);
-                setResearcherName('');
-                setError(null);
-                setCurrentStep('');
-                setCompletedSteps([]);
-                localStorage.removeItem('leadDiscoverySession');
-                localStorage.removeItem('leadDiscoveryRecentLeads');
-              }}
-            >
-              Clear session
-            </Button>
-          </div>
         </div>
+      )}
 
-        {isLoading ? (
+      {/* Results Header */}
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-slate-500">
+          Found {filteredLeads.length} opportunities
+        </p>
+        <Select defaultValue="mql">
+          <SelectTrigger className="w-[180px] rounded-xl border-slate-200">
+            <SelectValue>Sort by: MQL Score</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="mql">Sort by: MQL Score</SelectItem>
+            <SelectItem value="priority">Sort by: Priority</SelectItem>
+            <SelectItem value="date">Sort by: Date</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Lead Cards */}
+      {isLoading ? (
+        <div className="space-y-4">
+          <AgentWorkflow currentStep={currentStep} completedSteps={completedSteps} />
           <div className="space-y-4">
-            <AgentWorkflow currentStep={currentStep} completedSteps={completedSteps} />
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[...Array(6)].map((_, idx) => (
-                <Skeleton key={idx} className="h-48 w-full" />
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredLeads.map(lead => (
-              <LeadCard key={lead.id} lead={lead} />
+            {[...Array(4)].map((_, idx) => (
+              <Skeleton key={idx} className="h-64 w-full rounded-2xl" />
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filteredLeads.map((lead, i) => (
+            <DiscoveryLeadCard key={lead.id} lead={lead} index={i} />
+          ))}
+          {filteredLeads.length === 0 && (
+            <div className="text-center py-16 bg-white rounded-2xl border border-slate-200">
+              <Search className="w-12 h-12 text-slate-300 mx-auto mb-4" />
+              <p className="text-slate-500 font-medium">No opportunities found</p>
+              <p className="text-sm text-slate-400 mt-1">Adjust filters or run AI Search to discover leads</p>
+              <Button
+                className="mt-4 bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-600 hover:to-purple-700 text-white"
+                onClick={handleSearch}
+              >
+                <Zap className="w-4 h-4 mr-2" />
+                AI Search
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
