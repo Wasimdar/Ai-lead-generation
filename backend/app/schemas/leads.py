@@ -69,9 +69,12 @@ class OutreachEmail(OutreachEmailBase):
 
 # Request/Response schemas for APIs
 class LeadDiscoveryRequest(BaseModel):
-    industry: str
-    geography: str
-    size: str
+    industry: str = ""  # legacy single; use industries when multiple
+    industries: Optional[List[str]] = None  # when set, discovery runs per (industry, country)
+    geography: str = ""
+    geographies: Optional[List[str]] = None  # when set, used instead of geography split
+    size: str = ""
+    sizes: Optional[List[str]] = None  # optional filter; first used for labeling if single
     service_types: Optional[List[str]] = None
     limit: int = 10
     cities: Optional[List[str]] = None
@@ -161,6 +164,8 @@ class LeadIntelligence(BaseModel):
     mql_score: float
     mql_tag: str  # Cold Lead, Warm Lead, High-Intent Prospect
     outreach_angle: str
+    industry_insight: Optional[str] = None   # AI-generated per-company industry insight
+    pain_points: Optional[List[str]] = None  # Top-3 industry/company pain points
 
     signals: List[LeadSignal]
     decision_makers: List[LeadDecisionMaker]

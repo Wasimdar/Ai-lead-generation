@@ -77,6 +77,8 @@ export interface Lead {
   decisionMakers: DecisionMaker[];
   suggestedUseCases: AIUseCase[];
   outreachAngle: string;
+  industryInsight?: string;   // AI-generated per-company industry insight
+  painPoints?: string[];      // Top-3 AI-generated company pain points
   mqlScore: number;
   mqlTag: MQLTag;
   createdAt: string;

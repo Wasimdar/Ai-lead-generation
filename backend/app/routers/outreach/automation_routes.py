@@ -26,53 +26,78 @@ router = APIRouter()
 
 @router.post("/follow-up-strategy", response_model=OutreachActionResponse)
 async def follow_up_strategy_endpoint(request: OutreachActionRequest):
-    """Generate a simple follow-up strategy recommendation."""
+    """AI-generated personalized follow-up strategy using LLM."""
     try:
-        schedule_hint = request.scheduled_at or "within 3 business days"
-        return OutreachActionResponse(
-            status="ready",
-            message=(
-                f"Follow-up plan: send first follow-up {schedule_hint}, "
-                "share one industry use-case metric, then send a final value-check email after 5 business days."
-            ),
-        )
+        prompt = f"""You are a senior B2B sales strategist specialising in AI consulting and automation services.
+
+Generate a **personalized follow-up strategy** for this outreach situation:
+- Company: {request.company_name}
+- Contact: {request.contact_name}
+- Subject of initial email: {request.subject}
+- Email body summary: {request.body[:800] if request.body else "Not provided"}
+- Preferred schedule hint: {request.scheduled_at or "not specified"}
+
+Return a concise follow-up plan in 3–5 sentences that covers:
+1. When to send the first follow-up (specific timing)
+2. What angle or value to lead with in the follow-up (different from the initial email)
+3. A final "break-up" email strategy if no response
+
+Be specific to this company and contact — do NOT give generic advice.
+Return only the follow-up strategy text, no labels or JSON.
+"""
+        strategy = query_ollama(prompt, max_tokens=250).strip()
+        if not strategy:
+            raise ValueError("Empty LLM response")
+        return OutreachActionResponse(status="ready", message=strategy)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Follow-up strategy generation failed: {str(e)}")
 
 
 @router.post("/reply-sentiment", response_model=ReplySentimentResponse)
 async def reply_sentiment_endpoint(request: ReplySentimentRequest):
-    """Lightweight sentiment heuristic for inbound replies."""
+    """LLM-based sentiment analysis for prospect replies."""
     try:
-        text = request.reply_text.lower()
-        positive_tokens = ["interested", "yes", "sounds good", "let's talk", "demo", "meeting"]
-        negative_tokens = ["not interested", "stop", "unsubscribe", "no thanks", "remove"]
-        neutral_tokens = ["later", "next quarter", "busy", "follow up"]
+        prompt = f"""You are an expert B2B sales analyst. Analyze the sentiment of this prospect reply to a cold outreach email.
 
-        pos = sum(1 for t in positive_tokens if t in text)
-        neg = sum(1 for t in negative_tokens if t in text)
-        neu = sum(1 for t in neutral_tokens if t in text)
+Reply text:
+\"\"\"{request.reply_text}\"\"\"
 
-        if neg > pos and neg >= neu:
-            sentiment = "Negative"
-            confidence = min(95, 60 + neg * 12)
-            rationale = "Reply contains explicit decline signals."
-        elif pos > neg:
-            sentiment = "Positive"
-            confidence = min(95, 60 + pos * 10)
-            rationale = "Reply indicates intent to continue the conversation."
-        else:
+Classify the sentiment as exactly one of: Positive, Neutral, or Negative.
+
+- Positive: The prospect shows interest, willingness to engage, or requests more information.
+- Negative: The prospect explicitly declines, asks to be removed, or expresses displeasure.
+- Neutral: The prospect is non-committal, asks to follow up later, or gives an ambiguous response.
+
+Return ONLY valid JSON in this exact shape:
+{{
+  "sentiment": "Positive" | "Neutral" | "Negative",
+  "confidence": number between 50 and 99,
+  "rationale": "1-2 sentence explanation grounded in specific words or phrases from the reply"
+}}
+
+No surrounding text or markdown. Only the JSON object.
+"""
+        raw = query_ollama(prompt, max_tokens=200).strip()
+
+        # Parse JSON from LLM response
+        if raw.startswith("```"):
+            parts = raw.split("```")
+            raw = parts[1].strip() if len(parts) >= 2 else raw
+        data = _json.loads(raw)
+
+        sentiment = data.get("sentiment", "Neutral")
+        if sentiment not in ("Positive", "Neutral", "Negative"):
             sentiment = "Neutral"
-            confidence = 62 + min(20, neu * 5)
-            rationale = "Reply suggests delayed or ambiguous intent."
 
         return ReplySentimentResponse(
             sentiment=sentiment,
-            confidence=confidence,
-            rationale=rationale,
+            confidence=int(min(99, max(50, data.get("confidence", 70)))),
+            rationale=data.get("rationale", "Sentiment assessed from reply content."),
         )
+    except _json.JSONDecodeError:
+        raise HTTPException(status_code=500, detail="Sentiment LLM returned invalid JSON. Please try again.")
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"Sentiment analysis failed: {str(e)}")
 
 
 @router.post("/export-crm", response_model=CRMExportResponse)

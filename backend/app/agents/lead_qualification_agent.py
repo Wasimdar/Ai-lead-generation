@@ -3,7 +3,8 @@ LeadQualificationAgent — Agent 2 of 4
 
 Responsibilities:
 - Score each discovered company with an LLM prompt
-- Produce priority, MQL score, signals, decision makers, use cases
+- Produce priority, MQL score, signals, decision makers, use cases,
+  AI-generated industry insight, and top-3 pain points
 - Sanitise any fabricated placeholder contacts
 - Apply safe defaults when LLM output is unparseable
 """
@@ -76,13 +77,21 @@ TASK:
 2. Pull out 2–4 concrete buying signals (hiring, expansion, technology investments, operational pain, etc.).
 3. Infer 1–3 likely senior stakeholder profiles (roles/departments) that would care about these AI/automation initiatives.
 4. Propose 2–3 specific AI / automation use-cases that our firm could plausibly help with, grounded in their business model.
+5. Write a 2–3 sentence **industry insight** that is specific to THIS company's market context, current business situation, and competitive position. Never use generic statements that could apply to any company.
+6. Identify the **top 3 pain points** this specific company is most likely experiencing right now (operational, technical, or competitive), grounded in the public context snippet above.
 
 Return ONLY a JSON object:
 {{
   "priority": "High" | "Medium" | "Exploratory",
   "mql_score": number,
   "mql_tag": "Cold Lead" | "Warm Lead" | "High-Intent Prospect",
-  "outreach_angle": "1–2 sentence, highly specific angle that an AE can use in a first email, tied to this company’s situation.",
+  "outreach_angle": "1–2 sentence, highly specific angle that an AE can use in a first email, tied to this company's situation.",
+  "industry_insight": "2–3 sentences of AI-generated insight specific to this company's market context, business momentum, and why AI matters for them right now.",
+  "pain_points": [
+    "Specific, company-grounded pain point 1",
+    "Specific, company-grounded pain point 2",
+    "Specific, company-grounded pain point 3"
+  ],
   "signals": [
     {{"id": "s1", "type": "hiring|announcement|expansion|funding|news", "title": string, "description": string, "source": string, "date": string, "strength": "strong|moderate|weak"}}
   ],
@@ -98,6 +107,8 @@ Rules:
 - Think like a human analyst + salesperson: be concise but sharp, not generic.
 - Do NOT invent person names. Leave name empty if unknown; provide role only.
 - Outreach angle must be specific to this company's business and the signals you saw, never generic.
+- industry_insight must reflect THIS company's actual market context, never a boilerplate statement.
+- pain_points must be grounded in the public context snippet, not generic industry platitudes.
 - Use only information that could reasonably come from public web research; do not hallucinate internal data.
 - Only return valid JSON, no surrounding text, markdown, or comments.
 """
@@ -106,6 +117,8 @@ Rules:
         # Defaults
         priority, mql_score, mql_tag = "Medium", 70.0, "Warm Lead"
         outreach_angle = "AI-discovered opportunity. Refine with your own research."
+        industry_insight = ""
+        pain_points: List[str] = []
         signals: List[Dict] = []
         decision_makers: List[Dict] = []
         use_cases: List[Dict] = []
@@ -117,6 +130,9 @@ Rules:
                 mql_score = float(data.get("mql_score", mql_score))
                 mql_tag = data.get("mql_tag", mql_tag)
                 outreach_angle = data.get("outreach_angle", outreach_angle)
+                industry_insight = (data.get("industry_insight") or "").strip()
+                raw_pain_points = data.get("pain_points", []) or []
+                pain_points = [p for p in raw_pain_points if isinstance(p, str) and p.strip()][:3]
                 signals = data.get("signals", []) or []
                 decision_makers = data.get("decision_makers", []) or []
                 use_cases = data.get("suggested_use_cases", []) or []
@@ -145,6 +161,8 @@ Rules:
             "mql_score": mql_score,
             "mql_tag": mql_tag,
             "outreach_angle": outreach_angle,
+            "industry_insight": industry_insight,
+            "pain_points": pain_points,
             "signals": signals,
             "decision_makers": decision_makers,
             "suggested_use_cases": use_cases,

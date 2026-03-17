@@ -22,11 +22,12 @@ import {
 } from '@/components/ui/select';
 import {
   ArrowLeft, Building2, MapPin, Globe, CheckCircle, XCircle,
-  Lightbulb, Target, Users, Save, Pencil, Mail
+  Lightbulb, Target, Users, Save, Pencil, Mail, BarChart3
 } from 'lucide-react';
-import { IndustryResearch } from '@/components/research/IndustryResearch';
+// Research panel (industry-research API) commented out per request – use AI Profile Intelligence below instead
+// import { IndustryResearch } from '@/components/research/IndustryResearch';
 import { RAGIndicator } from '@/components/agents/RAGIndicator';
-import { apiClient } from '@/api/client';
+import { apiClient, getApiErrorMessage } from '@/api/client';
 import { CompanyLogo } from '@/components/leads/CompanyLogo';
 
 const priorityColors = {
@@ -61,6 +62,19 @@ const LeadDetail = () => {
   const [dmSummary, setDmSummary] = useState<string | null>(null);
   const [isLoadingDm, setIsLoadingDm] = useState(false);
   const [dmError, setDmError] = useState<string | null>(null);
+
+  // How Our Company Can Help This Lead (company-fit analysis)
+  const [companyFit, setCompanyFit] = useState<{
+    fit_summary: string;
+    alignment_points: string[];
+    suggested_use_cases: string[];
+    email_opening: string;
+    email_body_outline: string;
+    decision_maker_roles: string[];
+    decision_maker_rationale: string;
+  } | null>(null);
+  const [isLoadingCompanyFit, setIsLoadingCompanyFit] = useState(false);
+  const [companyFitError, setCompanyFitError] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -187,6 +201,35 @@ const LeadDetail = () => {
 
   const handleReject = () => {
     persistLeadUpdate({ status: 'Rejected' });
+  };
+
+  const handleCompanyFit = async () => {
+    if (!lead) return;
+    try {
+      setCompanyFitError(null);
+      setIsLoadingCompanyFit(true);
+      const response = await apiClient.post('/api/outreach/company-fit', {
+        lead_company_name: lead.companyName,
+        lead_industry: lead.industry,
+        lead_description: lead.description,
+        lead_outreach_angle: lead.outreachAngle,
+      });
+      setCompanyFit(response.data);
+    } catch (error: unknown) {
+      setCompanyFitError(getApiErrorMessage(error, 'Company-fit analysis failed.'));
+    } finally {
+      setIsLoadingCompanyFit(false);
+    }
+  };
+
+  const getFollowUpStrategy = (score: number, tag: string): string => {
+    if (tag === 'High-Intent Prospect' || score >= 80) {
+      return 'High-intent: prioritize immediate outreach, propose a specific meeting slot or demo within 3 business days, and keep the sequence short and direct.';
+    }
+    if (tag === 'Warm Lead' || score >= 50) {
+      return 'Warm lead: run a 2–3 touch sequence over 10–14 days with soft CTAs, each email anchored in a concrete use case or metric.';
+    }
+    return 'Cold lead: move to a light nurture track with occasional value-first emails and revisit when new intent signals appear.';
   };
 
   return (
@@ -335,14 +378,126 @@ const LeadDetail = () => {
           </div>
         )}
 
-        {/* Industry Research */}
-        <IndustryResearch
-          industry={lead.industry}
-          companyName={lead.companyName}
-          website={lead.website}
-          description={lead.description}
-          status={lead.status}
-        />
+        {/* AI Profile Intelligence (replaces research panel on Lead Pipeline) */}
+        <div className="bg-card border border-border rounded-xl p-6 shadow-md space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display font-semibold text-foreground flex items-center gap-2">
+              <BarChart3 className="w-5 h-5 text-purple-600" /> AI Profile Intelligence
+            </h3>
+            <RAGIndicator useCasesRetrieved={lead.suggestedUseCases.length} />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground font-medium">Company Summary</p>
+              <p className="text-sm text-foreground">{lead.description}</p>
+            </div>
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground font-medium">Industry Insights</p>
+              {lead.industryInsight ? (
+                <p className="text-sm text-foreground">{lead.industryInsight}</p>
+              ) : (
+                <p className="text-sm text-muted-foreground italic">
+                  Industry insight will appear for newly discovered leads.
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground font-medium">Top Pain Points</p>
+              {lead.painPoints && lead.painPoints.length > 0 ? (
+                <ul className="space-y-1">
+                  {lead.painPoints.map((pp, idx) => (
+                    <li key={idx} className="text-sm text-foreground flex items-start gap-1">
+                      <span className="text-destructive mt-0.5 font-bold">!</span> {pp}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ul className="space-y-1">
+                  {lead.suggestedUseCases.slice(0, 3).map((uc) => (
+                    <li key={uc.id} className="text-sm text-foreground flex items-start gap-1">
+                      <span className="text-primary mt-0.5">•</span> {uc.title}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="flex justify-center md:col-span-3">
+              <MQLScoreGauge score={lead.mqlScore} tag={lead.mqlTag} size="lg" />
+            </div>
+          </div>
+          <div className="rounded-md border border-border p-3 bg-muted/10">
+            <p className="text-xs text-muted-foreground font-medium mb-1">Suggested Follow-up Strategy</p>
+            <p className="text-sm text-foreground">{getFollowUpStrategy(lead.mqlScore, lead.mqlTag)}</p>
+          </div>
+          <div className="rounded-md border border-border p-3 bg-muted/20">
+            <p className="text-xs text-muted-foreground font-medium mb-1">Use Case Mapping</p>
+            <p className="text-sm text-foreground">
+              {lead.suggestedUseCases.slice(0, 2).map((u) => u.title).join(' → ')}
+            </p>
+          </div>
+        </div>
+
+        {/* How Our Company Can Help This Lead */}
+        <div className="bg-card border border-border rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display font-semibold text-foreground text-sm">
+              How Our Company Can Help This Lead
+            </h3>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1 text-xs"
+              disabled={isLoadingCompanyFit}
+              onClick={handleCompanyFit}
+            >
+              {isLoadingCompanyFit ? 'Analyzing…' : (
+                <>
+                  <BarChart3 className="w-3 h-3" /> Analyze Fit
+                </>
+              )}
+            </Button>
+          </div>
+          {companyFitError && <p className="text-xs text-destructive">{companyFitError}</p>}
+          {companyFit ? (
+            <div className="space-y-2 text-sm">
+              <p className="text-foreground">{companyFit.fit_summary}</p>
+              {(companyFit.decision_maker_roles?.length ?? 0) > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">Recommended Decision-Maker Roles</p>
+                  <p className="text-xs text-foreground">{companyFit.decision_maker_roles.join(' · ')}</p>
+                  {companyFit.decision_maker_rationale && (
+                    <p className="text-[11px] text-muted-foreground">{companyFit.decision_maker_rationale}</p>
+                  )}
+                </div>
+              )}
+              {(companyFit.alignment_points?.length ?? 0) > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">Key Alignment Points</p>
+                  <ul className="list-disc list-inside text-xs text-foreground space-y-0.5">
+                    {companyFit.alignment_points.map((pt, idx) => (
+                      <li key={idx}>{pt}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {(companyFit.suggested_use_cases?.length ?? 0) > 0 && (
+                <div className="space-y-1">
+                  <p className="text-xs font-medium text-muted-foreground">Suggested Use Cases</p>
+                  <ul className="list-disc list-inside text-xs text-foreground space-y-0.5">
+                    {companyFit.suggested_use_cases.map((uc, idx) => (
+                      <li key={idx}>{uc}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Use the crawler to ingest your own company website, then click &quot;Analyze Fit&quot; to see how your
+              capabilities align with this lead.
+            </p>
+          )}
+        </div>
 
         {/* Outreach Angle */}
         <div className="bg-card border border-border rounded-xl p-5 border-l-4 border-l-primary">

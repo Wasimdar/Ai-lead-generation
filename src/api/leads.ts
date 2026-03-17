@@ -53,6 +53,8 @@ export interface ApiLeadIntelligence {
   }>;
   website?: string | null;
   description?: string | null;
+  industry_insight?: string | null;
+  pain_points?: string[] | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -114,6 +116,8 @@ export function companyToLead(company: ApiLeadIntelligence): Lead {
     outreachAngle:
       company.outreach_angle ||
       'AI-discovered opportunity lead. Use this lead as a starting point and refine with your own research.',
+    industryInsight: company.industry_insight || undefined,
+    painPoints: company.pain_points?.length ? company.pain_points : undefined,
     mqlScore: Math.round(Number(company.mql_score) || 70),
     mqlTag: (company.mql_tag as MQLTag) || DEFAULT_MQL_TAG,
     createdAt,

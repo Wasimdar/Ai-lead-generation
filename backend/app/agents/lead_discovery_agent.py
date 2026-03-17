@@ -19,26 +19,41 @@ class LeadDiscoveryAgent(BaseAgent):
         """
         Discover real B2B target companies.
 
-        KEY DESIGN: Never builds a raw query string.
-        Passes `industry` and `country` separately to SerperService so it can
-        construct a clean, Serper-safe query internally — no 400 errors from
-        broken '( OR  OR new)' syntax.
+        Supports multiple industries and multiple countries: runs a search per
+        (industry, country) pair and merges/dedupes so selecting more filters
+        yields more variety.
         """
         task_data = state["results"].get("discovery_request", {})
-        industry = task_data.get("industry", "").strip()
-        geography = task_data.get("geography", "")
         limit = int(task_data.get("limit", 10))
 
-        countries = [c.strip() for c in geography.split(",") if c.strip()]
+        # Resolve industries: list from "industries" or single "industry"
+        raw_industries = task_data.get("industries")
+        if raw_industries and isinstance(raw_industries, list):
+            industries = [str(i).strip() for i in raw_industries if str(i).strip()]
+        else:
+            single = (task_data.get("industry") or "").strip()
+            industries = [single] if single else []
+
+        if not industries:
+            industries = ["BFSI"]
+
+        # Resolve countries: list from "geographies" or split "geography" by comma
+        raw_geos = task_data.get("geographies")
+        if raw_geos and isinstance(raw_geos, list):
+            countries = [str(g).strip() for g in raw_geos if str(g).strip()]
+        else:
+            geography = task_data.get("geography") or ""
+            countries = [c.strip() for c in geography.split(",") if c.strip()]
+
         if not countries:
-            countries = [geography.strip()] if geography.strip() else ["United States"]
+            countries = ["United States"]
 
         print(
-            f"[LeadDiscoveryAgent] industry='{industry}' | "
+            f"[LeadDiscoveryAgent] industries={industries} | "
             f"countries={countries} | limit={limit}"
         )
 
-        companies = self._search_all_countries(industry, countries, limit)
+        companies = self._search_industries_and_countries(industries, countries, limit)
 
         print(f"[LeadDiscoveryAgent] Total unique companies found: {len(companies)}")
 
@@ -48,7 +63,7 @@ class LeadDiscoveryAgent(BaseAgent):
         state["results"]["extracted_companies"] = discovered
         state["messages"].append({
             "role": "assistant",
-            "content": f"Discovered {len(discovered)} companies across {len(countries)} countries",
+            "content": f"Discovered {len(discovered)} companies across {len(industries)} industries and {len(countries)} countries",
         })
         print(f"[LeadDiscoveryAgent] Complete: {len(discovered)} companies ready for qualification")
         return state
@@ -71,45 +86,48 @@ class LeadDiscoveryAgent(BaseAgent):
             out.append(c)
         return out
 
-    def _search_all_countries(
-        self, industry: str, countries: List[str], limit: int
+    def _search_industries_and_countries(
+        self, industries: List[str], countries: List[str], limit: int
     ) -> List[Dict[str, Any]]:
-        per_country_limit = max(3, (limit // len(countries)) + 2)
+        """Run search for each (industry, country) pair; merge and dedupe."""
+        pairs = [(ind, c) for ind in industries for c in countries]
+        per_pair_limit = max(2, (limit // len(pairs)) + 2)
         companies: List[Dict[str, Any]] = []
 
-        # Pass 1: one search per country
-        for country in countries:
-            print(f"[LeadDiscoveryAgent] Searching: country='{country}' limit={per_country_limit}")
+        for industry, country in pairs:
+            if len(companies) >= limit:
+                break
+            print(f"[LeadDiscoveryAgent] Searching: industry='{industry}' country='{country}' limit={per_pair_limit}")
             results = serper_service.search_companies(
                 industry=industry,
                 country=country,
-                limit=per_country_limit,
+                limit=per_pair_limit,
             )
+            for r in results:
+                r["_industry"] = industry
+                r["_geography"] = country
             companies.extend(results)
             companies = self._dedupe(companies)
-            print(f"[LeadDiscoveryAgent] Running total after '{country}': {len(companies)}")
-            if len(companies) >= limit:
-                break
+            print(f"[LeadDiscoveryAgent] Running total: {len(companies)}")
 
-        # Pass 2: fallback — retry first country with wider limit if still short
-        if len(companies) < max(1, limit // 2) and countries:
-            print(f"[LeadDiscoveryAgent] Fallback: retrying '{countries[0]}' with limit={limit}")
-            fallback = serper_service.search_companies(
-                industry=industry,
-                country=countries[0],
-                limit=limit,
-            )
+        # Fallback: if still short, retry first (industry, country) with higher limit
+        if len(companies) < max(1, limit // 2) and pairs:
+            ind, c = pairs[0]
+            print(f"[LeadDiscoveryAgent] Fallback: retrying '{ind}' / '{c}' limit={limit}")
+            fallback = serper_service.search_companies(industry=ind, country=c, limit=limit)
+            for r in fallback:
+                r["_industry"] = ind
+                r["_geography"] = c
             companies.extend(fallback)
             companies = self._dedupe(companies)
 
-        # Pass 3: lightweight extra search if still short
-        if len(companies) < limit and countries:
-            print(f"[LeadDiscoveryAgent] Extra search: '{countries[0]}' limit={limit * 2}")
-            extra = serper_service.search_companies(
-                industry=industry,
-                country=countries[0],
-                limit=limit * 2,
-            )
+        if len(companies) < limit and pairs:
+            ind, c = pairs[0]
+            print(f"[LeadDiscoveryAgent] Extra search: '{ind}' / '{c}' limit={limit * 2}")
+            extra = serper_service.search_companies(industry=ind, country=c, limit=limit * 2)
+            for r in extra:
+                r["_industry"] = ind
+                r["_geography"] = c
             companies.extend(extra)
             companies = self._dedupe(companies)
 
@@ -131,5 +149,7 @@ class LeadDiscoveryAgent(BaseAgent):
                 "link": website,
                 "website": self._extract_domain(website),
                 "confidence": comp.get("confidence", 0.0),
+                "industry": comp.get("_industry", ""),
+                "geography": comp.get("_geography", ""),
             })
         return discovered

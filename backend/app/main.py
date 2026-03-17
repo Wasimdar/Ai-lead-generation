@@ -19,6 +19,41 @@ app.add_middleware(
 )
 
 
+def _run_migrations(engine) -> None:
+    """
+    Apply incremental schema migrations for new columns.
+    Each ALTER is wrapped in its own exception handler so partial runs are safe.
+    """
+    from sqlalchemy import text
+
+    migrations = [
+        # company_intelligence: AI-generated insight + pain points
+        "ALTER TABLE company_intelligence ADD COLUMN IF NOT EXISTS industry_insight TEXT",
+        "ALTER TABLE company_intelligence ADD COLUMN IF NOT EXISTS pain_points_json TEXT",
+        # outreach_emails: tracking + engagement
+        "ALTER TABLE outreach_emails ADD COLUMN IF NOT EXISTS tracking_token VARCHAR UNIQUE",
+        "ALTER TABLE outreach_emails ADD COLUMN IF NOT EXISTS opened_at TIMESTAMP",
+        "ALTER TABLE outreach_emails ADD COLUMN IF NOT EXISTS click_count INTEGER DEFAULT 0",
+        "ALTER TABLE outreach_emails ADD COLUMN IF NOT EXISTS company_name VARCHAR",
+        "ALTER TABLE outreach_emails ADD COLUMN IF NOT EXISTS contact_email VARCHAR",
+        # lead_feedback: extended learning fields
+        "ALTER TABLE lead_feedback ADD COLUMN IF NOT EXISTS signal_types_json TEXT",
+        "ALTER TABLE lead_feedback ADD COLUMN IF NOT EXISTS priority VARCHAR",
+        "ALTER TABLE lead_feedback ADD COLUMN IF NOT EXISTS mql_score FLOAT",
+    ]
+
+    with engine.connect() as conn:
+        for sql in migrations:
+            try:
+                conn.execute(text(sql))
+                conn.commit()
+            except Exception as e:
+                conn.rollback()
+                print(f"[Migration] Non-fatal: {sql[:60]}... => {e}")
+
+    print("[Migration] Schema migrations applied.")
+
+
 @app.on_event("startup")
 def on_startup():
     """Initialize database and ensure pgvector extension is enabled."""
@@ -35,6 +70,9 @@ def on_startup():
     # Create database tables if they don't exist
     Base.metadata.create_all(bind=engine)
     print("[Startup] Database tables created/verified")
+
+    # Apply incremental column migrations
+    _run_migrations(engine)
 
 
 app.include_router(leads.router, prefix="/api/leads", tags=["leads"])

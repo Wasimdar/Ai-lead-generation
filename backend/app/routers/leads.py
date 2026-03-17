@@ -33,7 +33,15 @@ from app.agents import ai_agents
 
 from app.services.news_service import news_service
 from app.services.vector_store import vector_store
-from app.services.feedback_service import feedback_bias_for_segment, record_feedback
+from app.services.feedback_service import (
+    feedback_bias_for_segment,
+    record_feedback,
+    preferred_signal_types_for_segment,
+    get_feedback_profile,
+)
+from app.services.crm_service import get_crm_client_from_settings
+from app.services.outreach_service import build_crm_export_data
+from app.services.settings_service import settings_service
 from app.utils.domain import extract_domain
 from app.utils.contacts import is_placeholder_contact
 from pydantic import BaseModel
@@ -126,6 +134,41 @@ def _safe_load(raw: str) -> list:
         return []
 
 
+def _auto_export_validated_lead_to_crm(
+    db,
+    company: "CompanyModel",
+    intel: "CompanyIntelligenceModel",
+) -> None:
+    """Silently auto-export a validated lead to CRM if one is connected."""
+    try:
+        user_settings = settings_service.get_settings(db)
+        crm_client = get_crm_client_from_settings(user_settings)
+        if not crm_client:
+            return
+
+        decision_makers = _safe_load(intel.decision_makers_json if intel else "[]")
+        primary_contact = decision_makers[0] if decision_makers else {}
+
+        crm_data = build_crm_export_data(
+            company_name=company.name,
+            contact_name=primary_contact.get("name") or primary_contact.get("role") or "Decision Maker",
+            contact_email=primary_contact.get("email"),
+            industry=company.industry or "General",
+            mql_score=int(intel.mql_score) if intel and intel.mql_score else 70,
+            qualification_tag=intel.mql_tag if intel and intel.mql_tag else "Warm Lead",
+            outreach_angle=intel.outreach_angle if intel else None,
+            geography=company.geography,
+            website=company.website,
+        )
+        result = crm_client.upsert_contact(crm_data)
+        if result.is_connected and result.success:
+            print(f"[AutoCRM] Auto-exported validated lead '{company.name}' to CRM")
+        elif result.is_connected:
+            print(f"[AutoCRM] CRM export failed for '{company.name}': {result.error}")
+    except Exception as e:
+        print(f"[AutoCRM] Silent auto-CRM export failed for '{company.name}': {e}")
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -142,6 +185,20 @@ async def discover_leads(
     }
 
     print(f"[Discover] LeadDiscoveryRequest received: {request.dict()}")
+
+    # Enrich initial state with feedback profile for the primary segment
+    primary_industry = (
+        (request.industries[0] if request.industries else None)
+        or request.industry or "General"
+    )
+    primary_size = (
+        (request.sizes[0] if request.sizes else None)
+        or request.size or "Mid-Market"
+    )
+    feedback_profile = get_feedback_profile(db, primary_industry, primary_size)
+    initial_state["results"]["feedback_profile"] = feedback_profile
+    print(f"[Discover] Feedback profile for {primary_industry}/{primary_size}: {feedback_profile}")
+
     results = ai_agents.run_workflow(initial_state)
     discovered_companies = results.get("discovered_companies", []) or []
     qualified_leads = results.get("qualified_leads", []) or []
@@ -170,6 +227,17 @@ async def discover_leads(
 
     response_items: List[LeadIntelligence] = []
 
+    # Resolve geography list for fallback when comp has no geography tag
+    if getattr(request, "geographies", None) and request.geographies:
+        countries_list = list(request.geographies)
+    else:
+        countries_list = [c.strip() for c in (request.geography or "").split(",") if c.strip()]
+    default_geo = countries_list[0] if countries_list else (request.geography or "North America")
+    req_industries = getattr(request, "industries", None)
+    req_sizes = getattr(request, "sizes", None)
+    default_industry = (req_industries[0] if req_industries else None) or getattr(request, "industry", None) or "BFSI"
+    default_size = (req_sizes[0] if req_sizes else None) or getattr(request, "size", None) or "Mid-Market"
+
     for comp_data in discovered_companies:
         raw_name = comp_data.get("name", "")
         intel = intel_by_name.get(raw_name, {})
@@ -178,15 +246,15 @@ async def discover_leads(
         if not canonical_name:
             continue
 
-        countries = [c.strip() for c in request.geography.split(",") if c.strip()]
-        primary_geo = countries[0] if countries else request.geography
+        comp_industry = comp_data.get("industry") or default_industry
+        comp_geography = comp_data.get("geography") or default_geo
 
         # Persist company record
         company = CompanyModel(
             name=canonical_name,
-            industry=request.industry,
-            geography=primary_geo,
-            size=request.size,
+            industry=comp_industry,
+            geography=comp_geography,
+            size=default_size,
             website=comp_data.get("website", ""),
             description=comp_data.get("snippet", ""),
         )
@@ -196,7 +264,7 @@ async def discover_leads(
 
         # Compute a small bias based on historical feedback for this segment
         feedback_bias = feedback_bias_for_segment(
-            db, industry=request.industry, size=request.size
+            db, industry=comp_industry, size=default_size
         )
         base_mql = float(intel.get("mql_score", 70.0))
         adjusted_mql = max(0.0, min(100.0, base_mql + feedback_bias))
@@ -212,6 +280,8 @@ async def discover_leads(
                 "outreach_angle",
                 "AI-discovered opportunity lead. Refine with your own research.",
             ),
+            industry_insight=intel.get("industry_insight", "") or "",
+            pain_points_json=json.dumps(intel.get("pain_points", []) or []),
             signals_json=json.dumps(intel.get("signals", []) or []),
             decision_makers_json=json.dumps(intel.get("decision_makers", []) or []),
             suggested_use_cases_json=json.dumps(intel.get("suggested_use_cases", []) or []),
@@ -236,6 +306,8 @@ async def discover_leads(
                     "outreach_angle",
                     "AI-discovered opportunity lead. Refine with your own research.",
                 ),
+                industry_insight=intel.get("industry_insight", "") or None,
+                pain_points=intel.get("pain_points", []) or None,
                 signals=intel.get("signals", []) or [],
                 decision_makers=intel.get("decision_makers", []) or [],
                 suggested_use_cases=intel.get("suggested_use_cases", []) or [],
@@ -295,6 +367,8 @@ async def get_recent_leads(limit: int = 20, db: Session = Depends(get_db)):
                     intel.outreach_angle if intel and intel.outreach_angle
                     else "AI-discovered opportunity lead. Refine with your own research."
                 ),
+                industry_insight=(intel.industry_insight if intel and intel.industry_insight else None),
+                pain_points=(_safe_load(intel.pain_points_json) if intel and intel.pain_points_json else None),
                 signals=signals,
                 decision_makers=decision_makers,
                 suggested_use_cases=suggested_use_cases,
@@ -348,6 +422,8 @@ async def update_lead_intelligence(
                 print(f"[LeadUpdate] Triggered research for validated lead: {company.name}")
             except Exception as e:
                 print(f"[LeadUpdate] Failed to trigger research: {e}")
+            # Auto-export to CRM on validation
+            _auto_export_validated_lead_to_crm(db, company, intel)
         elif request.status == "Rejected":
             feedback_event_type = "rejected"
 
@@ -395,6 +471,8 @@ async def update_lead_intelligence(
             intel.outreach_angle
             or "AI-discovered opportunity lead. Refine with your own research."
         ),
+        industry_insight=intel.industry_insight or None,
+        pain_points=(_safe_load(intel.pain_points_json) if intel.pain_points_json else None),
         signals=_safe_load(intel.signals_json),
         decision_makers=decision_makers,
         suggested_use_cases=_safe_load(intel.suggested_use_cases_json),
@@ -520,6 +598,16 @@ async def get_lead_stats(db: Session = Depends(get_db)):
         avg_mql_score=avg_mql_score,
         validated_leads=validated_leads,
     )
+
+
+@router.get("/feedback-profile")
+async def get_feedback_profile_endpoint(
+    industry: str,
+    size: str = "Mid-Market",
+    db: Session = Depends(get_db),
+):
+    """Return the feedback learning profile for a segment (used by UI to show learning status)."""
+    return get_feedback_profile(db, industry, size)
 
 
 @router.get("/industry-research/{industry}")

@@ -44,9 +44,10 @@ const LeadDiscovery = () => {
   const [currentStep, setCurrentStep] = useState<string>('');
   const [completedSteps, setCompletedSteps] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(true);
+  const [sortBy, setSortBy] = useState<'mql' | 'priority' | 'date'>('mql');
 
   const filteredLeads = useMemo(() => {
-    return leads.filter(lead => {
+    const filtered = leads.filter(lead => {
       if (filters.industries.length && !filters.industries.includes(lead.industry)) return false;
       if (filters.geographies.length && !filters.geographies.includes(lead.geography)) return false;
       if (filters.companySizes.length && !filters.companySizes.includes(lead.companySize)) return false;
@@ -59,7 +60,15 @@ const LeadDiscovery = () => {
       }
       return true;
     });
-  }, [filters, leads]);
+    const priorityOrder = { High: 0, Medium: 1, Exploratory: 2 };
+    const sorted = [...filtered].sort((a, b) => {
+      if (sortBy === 'mql') return (b.mqlScore ?? 0) - (a.mqlScore ?? 0);
+      if (sortBy === 'priority') return (priorityOrder[a.priority] ?? 1) - (priorityOrder[b.priority] ?? 1);
+      if (sortBy === 'date') return (b.createdAt || '').localeCompare(a.createdAt || '');
+      return 0;
+    });
+    return sorted;
+  }, [filters, leads, sortBy]);
 
   // Load previous session config + leads on first mount
   useEffect(() => {
@@ -117,8 +126,11 @@ const LeadDiscovery = () => {
 
       const response = await apiClient.post('/api/leads/discover', {
         industry: filters.industries[0] || 'BFSI',
+        industries: filters.industries.length ? filters.industries : undefined,
         geography: filters.geographies.length ? filters.geographies.join(', ') : 'North America',
+        geographies: filters.geographies.length ? filters.geographies : undefined,
         size: filters.companySizes[0] || 'Mid-Market',
+        sizes: filters.companySizes.length ? filters.companySizes : undefined,
         service_types: filters.serviceTypes,
         limit: numLeads,
         cities,
@@ -347,46 +359,97 @@ const LeadDiscovery = () => {
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-700 mb-3">Geography</p>
-              <Select
-                value={filters.geographies[0] ?? 'North America'}
-                onValueChange={(value) =>
-                  setFilters((prev) => ({ ...prev, geographies: [value as Geography] }))
-                }
-              >
-                <SelectTrigger className="rounded-xl">
-                  <SelectValue placeholder="Select region" />
-                </SelectTrigger>
-                <SelectContent>
-                  {geographies.map((g) => (
-                    <SelectItem key={g} value={g}>{g}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <p className="text-xs text-slate-500 mb-2">Select one or more locations</p>
+              <div className="space-y-2.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-3">
+                {geographies.map((g) => {
+                  const checked = filters.geographies.includes(g as Geography);
+                  return (
+                    <label key={g} className="flex items-center gap-2.5 cursor-pointer">
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() =>
+                          setFilters((prev) => {
+                            const exists = prev.geographies.includes(g as Geography);
+                            const next = exists
+                              ? prev.geographies.filter((geo) => geo !== g)
+                              : [...prev.geographies, g as Geography];
+                            return { ...prev, geographies: next };
+                          })
+                        }
+                      />
+                      <span className="text-sm text-slate-700">{g}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {filters.geographies.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, geographies: [] }))}
+                  className="mt-2 text-xs text-primary hover:underline"
+                >
+                  Clear locations
+                </button>
+              )}
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-700 mb-3">Company Size</p>
+              <p className="text-xs text-slate-500 mb-2">Select one or more</p>
+              <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-3">
+                {companySizes.map((s) => {
+                  const checked = filters.companySizes.includes(s as CompanySize);
+                  return (
+                    <label key={s} className="flex items-center gap-2.5 cursor-pointer">
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() =>
+                          setFilters((prev) => {
+                            const exists = prev.companySizes.includes(s as CompanySize);
+                            const next = exists
+                              ? prev.companySizes.filter((c) => c !== s)
+                              : [...prev.companySizes, s as CompanySize];
+                            return { ...prev, companySizes: next };
+                          })
+                        }
+                      />
+                      <span className="text-sm text-slate-700">
+                        {s === 'Mid-Market' ? 'Mid-Market (200-500)' : s === 'Enterprise' ? 'Enterprise (1000+)' : s}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              {filters.companySizes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, companySizes: [] }))}
+                  className="mt-2 text-xs text-primary hover:underline"
+                >
+                  Clear sizes
+                </button>
+              )}
+            </div>
+            </div>
+            <div className="mt-6 pt-6 border-t border-slate-200">
+              <p className="text-sm font-semibold text-slate-700 mb-2">Number of leads</p>
+              <p className="text-xs text-slate-500 mb-3">How many companies to discover per search (more may take longer)</p>
               <Select
-                value={filters.companySizes[0] ?? 'Mid-Market'}
-                onValueChange={(value) =>
-                  setFilters((prev) => ({
-                    ...prev,
-                    companySizes: value === 'Any' ? [] : [value as CompanySize],
-                  }))
-                }
+                value={String(numLeads)}
+                onValueChange={(v) => setNumLeads(Number(v))}
               >
-                <SelectTrigger className="rounded-xl">
-                  <SelectValue placeholder="Select size" />
+                <SelectTrigger className="w-full max-w-[200px] rounded-xl">
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Any">Any</SelectItem>
-                  <SelectItem value="Startup">Startup</SelectItem>
-                  <SelectItem value="SMB">SMB</SelectItem>
-                  <SelectItem value="Mid-Market">Mid-Market (200-500)</SelectItem>
-                  <SelectItem value="Enterprise">Enterprise (1000+)</SelectItem>
+                  <SelectItem value="5">5 leads</SelectItem>
+                  <SelectItem value="7">7 leads</SelectItem>
+                  <SelectItem value="10">10 leads</SelectItem>
+                  <SelectItem value="20">20 leads</SelectItem>
+                  <SelectItem value="50">50 leads</SelectItem>
+                  <SelectItem value="100">100 leads</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-          </div>
           {error && (
             <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {error}
@@ -400,9 +463,9 @@ const LeadDiscovery = () => {
           <p className="text-sm text-slate-600 font-medium">
             Found {filteredLeads.length} opportunities
           </p>
-          <Select defaultValue="mql">
+          <Select value={sortBy} onValueChange={(v) => setSortBy(v as 'mql' | 'priority' | 'date')}>
             <SelectTrigger className="w-full sm:w-[200px] rounded-xl border-slate-200">
-              <SelectValue>Sort by: MQL Score</SelectValue>
+              <SelectValue placeholder="Sort by" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="mql">Sort by: MQL Score</SelectItem>

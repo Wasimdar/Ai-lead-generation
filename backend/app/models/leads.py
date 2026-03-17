@@ -44,11 +44,16 @@ class OutreachEmail(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     lead_id = Column(Integer, ForeignKey("leads.id"), nullable=True)
+    company_name = Column(String, nullable=True)
+    contact_email = Column(String, nullable=True)
     subject = Column(String)
     body = Column(Text)
     sent_at = Column(DateTime, nullable=True)
     scheduled_at = Column(DateTime, nullable=True)
     status = Column(String, default="draft")  # draft, scheduled, sent, opened, replied
+    tracking_token = Column(String, unique=True, nullable=True, index=True)
+    opened_at = Column(DateTime, nullable=True)
+    click_count = Column(Integer, default=0)
 
     lead = relationship("Lead", back_populates="outreach_emails")
 
@@ -63,6 +68,8 @@ class CompanyIntelligence(Base):
     mql_score = Column(Float, default=70.0)
     mql_tag = Column(String, default="Warm Lead")
     outreach_angle = Column(Text)
+    industry_insight = Column(Text, nullable=True)   # AI-generated per-company insight
+    pain_points_json = Column(Text, nullable=True)   # JSON list of top-3 pain points
     signals_json = Column(Text)  # JSON string
     decision_makers_json = Column(Text)  # JSON string
     suggested_use_cases_json = Column(Text)  # JSON string
@@ -102,4 +109,8 @@ class LeadFeedback(Base):
     company_id = Column(Integer, ForeignKey("companies.id"), index=True)
     event_type = Column(String)  # e.g. "validated", "rejected", "edited"
     context = Column(Text)  # free-form JSON/text snapshot of the lead at feedback time
+    # Extended fields for weighted learning
+    signal_types_json = Column(Text, nullable=True)   # JSON list of signal types present when validated
+    priority = Column(String, nullable=True)           # priority at time of feedback
+    mql_score = Column(Float, nullable=True)           # MQL score at time of feedback
     created_at = Column(DateTime, default=datetime.utcnow)
