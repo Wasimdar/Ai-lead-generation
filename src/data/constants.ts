@@ -31,3 +31,7 @@ export const geographies = [
 export const companySizes = ['Startup', 'SMB', 'Mid-Market', 'Enterprise'] as const;
 
 export const serviceTypes = ['AI Consulting', 'Development', 'Automation', 'Analytics'] as const;
+
+/** Intent signal filter for discovery (preferred signal strength) */
+export const intentSignals = ['Any', 'Good', 'Limited', 'Research'] as const;
+export type IntentSignal = (typeof intentSignals)[number];

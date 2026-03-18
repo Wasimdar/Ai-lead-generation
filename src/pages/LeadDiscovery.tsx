@@ -14,15 +14,13 @@ import {
   SelectItem,
   SelectValue,
 } from '@/components/ui/select';
+import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { industries, geographies, companySizes, serviceTypes } from '@/data/constants';
+import { industries, geographies, companySizes, serviceTypes, intentSignals } from '@/data/constants';
 import { apiClient, getApiErrorMessage } from '@/api/client';
 import { DiscoveryLeadCard } from '@/components/leads/DiscoveryLeadCard';
 
 const LeadDiscovery = () => {
-  const phaseOneIndustries = industries.filter((i) =>
-    ['BFSI', 'Retail', 'Manufacturing', 'Healthcare', 'SaaS'].includes(i),
-  );
   const [filters, setFilters] = useState({
     industries: [] as Industry[],
     geographies: [] as Geography[],
@@ -36,9 +34,9 @@ const LeadDiscovery = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [numLeads, setNumLeads] = useState(20);
   const [strictSourcesOnly, setStrictSourcesOnly] = useState(true);
-  const [intentSignal, setIntentSignal] = useState<'Any' | 'Good' | 'Limited' | 'Research'>('Any');
+  const [intentSignal, setIntentSignal] = useState<string>('Any');
   const [researcherName, setResearcherName] = useState('');
-  const [cities, setCities] = useState<string[]>([]);
+  const [citiesText, setCitiesText] = useState('');
   const [additionalCities, setAdditionalCities] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [currentStep, setCurrentStep] = useState<string>('');
@@ -80,7 +78,7 @@ const LeadDiscovery = () => {
           filters: typeof filters;
           numLeads: number;
           strictSourcesOnly: boolean;
-          intentSignal: 'Any' | 'Good' | 'Limited' | 'Research';
+          intentSignal: string;
           researcherName: string;
           cities: string[];
           additionalCities: string;
@@ -90,7 +88,7 @@ const LeadDiscovery = () => {
         setStrictSourcesOnly(session.strictSourcesOnly);
         setIntentSignal(session.intentSignal);
         setResearcherName(session.researcherName);
-        setCities(session.cities);
+        setCitiesText(Array.isArray(session.cities) ? session.cities.join(', ') : '');
         setAdditionalCities(session.additionalCities);
       } catch (e) {
         console.error('Failed to restore lead discovery session', e);
@@ -124,21 +122,22 @@ const LeadDiscovery = () => {
       setCurrentStep('mining');
       setCompletedSteps([]);
 
-      const response = await apiClient.post('/api/leads/discover', {
-        industry: filters.industries[0] || 'BFSI',
+      const payload = {
+        industry: filters.industries[0] ?? '',
         industries: filters.industries.length ? filters.industries : undefined,
-        geography: filters.geographies.length ? filters.geographies.join(', ') : 'North America',
+        geography: filters.geographies[0] ?? '',
         geographies: filters.geographies.length ? filters.geographies : undefined,
-        size: filters.companySizes[0] || 'Mid-Market',
+        size: filters.companySizes[0] ?? '',
         sizes: filters.companySizes.length ? filters.companySizes : undefined,
-        service_types: filters.serviceTypes,
+        service_types: filters.serviceTypes.length ? filters.serviceTypes : undefined,
         limit: numLeads,
-        cities,
-        additional_cities: additionalCities,
+        cities: citiesText.trim() ? citiesText.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
+        additional_cities: additionalCities.trim() || undefined,
         intent_signal: intentSignal,
         strict_sources_only: strictSourcesOnly,
-        researcher_name: researcherName || undefined,
-      });
+        researcher_name: researcherName.trim() || undefined,
+      };
+      const response = await apiClient.post('/api/leads/discover', payload);
 
       // Update step progression
       setCompletedSteps(['mining']);
@@ -260,7 +259,7 @@ const LeadDiscovery = () => {
           strictSourcesOnly,
           intentSignal,
           researcherName,
-          cities,
+          cities: citiesText.trim() ? citiesText.split(',').map((s) => s.trim()).filter(Boolean) : [],
           additionalCities,
         }),
       );
@@ -273,8 +272,6 @@ const LeadDiscovery = () => {
       setIsLoading(false);
     }
   };
-
-  const phaseOneIndustriesExtended = ['SaaS', 'Healthcare', 'BFSI', 'Retail', 'Manufacturing', 'E-commerce', 'Technology', 'Logistics', 'Telecommunications'];
 
   return (
     <div className="min-h-screen px-6 md:px-8">
@@ -334,8 +331,9 @@ const LeadDiscovery = () => {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10">
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-700 mb-3">Industries</p>
-              <div className="space-y-2.5">
-                {phaseOneIndustriesExtended.map((ind) => {
+              <p className="text-xs text-slate-500 mb-2">Select one or more</p>
+              <div className="space-y-2.5 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-3">
+                {industries.map((ind) => {
                   const checked = filters.industries.includes(ind as Industry);
                   return (
                     <label key={ind} className="flex items-center gap-2.5 cursor-pointer">
@@ -356,6 +354,15 @@ const LeadDiscovery = () => {
                   );
                 })}
               </div>
+              {filters.industries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, industries: [] }))}
+                  className="mt-2 text-xs text-primary hover:underline"
+                >
+                  Clear industries
+                </button>
+              )}
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-700 mb-3">Geography</p>
@@ -430,6 +437,44 @@ const LeadDiscovery = () => {
               )}
             </div>
             </div>
+
+            {/* Service Types */}
+            <div className="mt-6 pt-6 border-t border-slate-200">
+              <p className="text-sm font-semibold text-slate-700 mb-2">Type of services</p>
+              <p className="text-xs text-slate-500 mb-3">Optional: AI consulting, development, automation, analytics</p>
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
+                {serviceTypes.map((svc) => {
+                  const checked = filters.serviceTypes.includes(svc);
+                  return (
+                    <label key={svc} className="flex items-center gap-2 cursor-pointer">
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() =>
+                          setFilters((prev) => {
+                            const exists = prev.serviceTypes.includes(svc);
+                            const next = exists
+                              ? prev.serviceTypes.filter((s) => s !== svc)
+                              : [...prev.serviceTypes, svc];
+                            return { ...prev, serviceTypes: next };
+                          })
+                        }
+                      />
+                      <span className="text-sm text-slate-700">{svc}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              {filters.serviceTypes.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFilters((prev) => ({ ...prev, serviceTypes: [] }))}
+                  className="mt-2 text-xs text-primary hover:underline"
+                >
+                  Clear service types
+                </button>
+              )}
+            </div>
+
             <div className="mt-6 pt-6 border-t border-slate-200">
               <p className="text-sm font-semibold text-slate-700 mb-2">Number of leads</p>
               <p className="text-xs text-slate-500 mb-3">How many companies to discover per search (more may take longer)</p>
@@ -449,6 +494,71 @@ const LeadDiscovery = () => {
                   <SelectItem value="100">100 leads</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            {/* Advanced options: intent, strict sources, researcher, cities */}
+            <div className="mt-6 pt-6 border-t border-slate-200 space-y-4">
+              <p className="text-sm font-semibold text-slate-700">Advanced options</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <Label htmlFor="intent-signal" className="text-sm text-slate-700">Intent signal</Label>
+                  <Select value={intentSignal} onValueChange={setIntentSignal}>
+                    <SelectTrigger id="intent-signal" className="rounded-xl">
+                      <SelectValue placeholder="Preferred signal strength" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {intentSignals.map((opt) => (
+                        <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-slate-500">Preferred intent signal for qualification</p>
+                </div>
+                <div className="space-y-2 flex flex-col justify-end">
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      id="strict-sources"
+                      checked={strictSourcesOnly}
+                      onCheckedChange={setStrictSourcesOnly}
+                    />
+                    <Label htmlFor="strict-sources" className="text-sm text-slate-700 cursor-pointer">
+                      Strict sources only (public data only)
+                    </Label>
+                  </div>
+                  <p className="text-xs text-slate-500">Use only verified public data sources</p>
+                </div>
+                <div className="space-y-2 md:col-span-2">
+                  <Label htmlFor="researcher-name" className="text-sm text-slate-700">Researcher name (optional)</Label>
+                  <Input
+                    id="researcher-name"
+                    placeholder="e.g. Sales team, Research"
+                    value={researcherName}
+                    onChange={(e) => setResearcherName(e.target.value)}
+                    className="rounded-xl max-w-md"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="cities" className="text-sm text-slate-700">Cities (optional)</Label>
+                  <Input
+                    id="cities"
+                    placeholder="e.g. New York, Toronto, London"
+                    value={citiesText}
+                    onChange={(e) => setCitiesText(e.target.value)}
+                    className="rounded-xl"
+                  />
+                  <p className="text-xs text-slate-500">Comma-separated city names to narrow geography</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="additional-cities" className="text-sm text-slate-700">Additional cities / notes (optional)</Label>
+                  <Input
+                    id="additional-cities"
+                    placeholder="Extra city names or notes"
+                    value={additionalCities}
+                    onChange={(e) => setAdditionalCities(e.target.value)}
+                    className="rounded-xl"
+                  />
+                </div>
+              </div>
             </div>
           {error && (
             <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
