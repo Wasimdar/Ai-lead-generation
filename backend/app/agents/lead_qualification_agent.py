@@ -11,6 +11,7 @@ Responsibilities:
 
 from typing import List, Dict, Any
 from app.services.ollama_service import ollama_service
+from app.services.email_validation_service import validate_email
 from .base_agent import AgentState, BaseAgent
 
 
@@ -140,6 +141,13 @@ Rules:
             print(f"[LeadQualificationAgent] Failed to parse JSON for '{name}': {e}")
 
         decision_makers = self._sanitize_decision_makers(decision_makers, idx)
+        for dm in decision_makers:
+            em = (dm.get("email") or "").strip()
+            if em:
+                res = validate_email(em)
+                if res.get("valid"):
+                    dm["email_confidence"] = "verified"
+                # else keep existing verified|inferred|pattern-based from LLM/sanitize
 
         if not use_cases:
             use_cases = [{

@@ -29,6 +29,13 @@ import {
 import { RAGIndicator } from '@/components/agents/RAGIndicator';
 import { apiClient, getApiErrorMessage } from '@/api/client';
 import { CompanyLogo } from '@/components/leads/CompanyLogo';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { ExternalLink, Linkedin } from 'lucide-react';
 
 const priorityColors = {
   High: 'bg-priority-high/10 text-priority-high border-priority-high/20',
@@ -75,6 +82,13 @@ const LeadDetail = () => {
   } | null>(null);
   const [isLoadingCompanyFit, setIsLoadingCompanyFit] = useState(false);
   const [companyFitError, setCompanyFitError] = useState<string | null>(null);
+
+  /** LinkedIn profile viewer: show profile in-app (iframe; fallback to open in new tab) */
+  const [linkedInModal, setLinkedInModal] = useState<{ open: boolean; url: string | null; name: string }>({
+    open: false,
+    url: null,
+    name: '',
+  });
 
   useEffect(() => {
     const load = async () => {
@@ -531,7 +545,7 @@ const LeadDetail = () => {
 
           <TabsContent value="contacts" className="space-y-3">
             <h3 className="font-display font-semibold text-foreground text-[15px]">Decision Makers</h3>
-            <div className="space-y-2">
+            <div className="space-y-4">
               {isLoadingDm && (
                 <div className="space-y-2">
                   <Skeleton className="h-3 w-40" />
@@ -542,27 +556,46 @@ const LeadDetail = () => {
               {dmError && (
                 <p className="text-xs text-destructive">{dmError}</p>
               )}
-              {!isLoadingDm && !dmError && dmRoles && dmRoles.length > 0 && (
-                <div className="rounded-md border border-border p-3 bg-muted/20 space-y-1">
-                  <p className="text-[13px] font-medium text-muted-foreground">
-                    Recommended senior roles to approach
-                  </p>
-                  <p className="text-[13px] text-foreground">
-                    {dmRoles.join(' · ')}
-                  </p>
+              {!isLoadingDm && !dmError && (dmRoles?.length > 0 || dmSummary || (dmExplanations?.length ?? 0) > 0) && (
+                <>
+                  {dmRoles && dmRoles.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">Recommended senior roles:</span>
+                      {dmRoles.map((role, idx) => (
+                        <Badge key={idx} variant="secondary" className="text-xs font-medium px-2.5 py-1">
+                          {role}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
                   {dmSummary && (
-                    <p className="text-[12px] text-muted-foreground">
-                      {dmSummary}
-                    </p>
+                    <div className="rounded-xl border-2 border-primary/25 bg-gradient-to-br from-primary/10 to-primary/5 p-5 shadow-sm">
+                      <p className="text-xs font-bold text-primary uppercase tracking-wider mb-3">Who to approach first</p>
+                      <p className="text-[15px] text-slate-800 dark:text-slate-200 leading-[1.65] font-normal">
+                        {dmSummary}
+                      </p>
+                    </div>
                   )}
                   {dmExplanations && dmExplanations.length > 0 && (
-                    <ul className="list-disc list-inside text-[12px] text-foreground space-y-0.5 mt-1">
-                      {dmExplanations.map((exp, idx) => (
-                        <li key={idx}>{exp}</li>
-                      ))}
-                    </ul>
+                    <div className="space-y-4">
+                      <p className="text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider">Why each role matters</p>
+                      {dmExplanations.map((exp, idx) => {
+                        const roleLabel = dmRoles && dmRoles[idx] ? dmRoles[idx] : `Key point ${idx + 1}`;
+                        return (
+                          <div
+                            key={idx}
+                            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/50 p-5 shadow-sm border-l-4 border-l-primary transition-all"
+                          >
+                            <p className="text-sm font-bold text-primary mb-3">{roleLabel}</p>
+                            <p className="text-[14px] text-slate-700 dark:text-slate-300 leading-[1.7]">
+                              {exp}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
-                </div>
+                </>
               )}
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -578,7 +611,12 @@ const LeadDetail = () => {
                       isSelected ? 'ring-2 ring-primary/60 ring-offset-1 ring-offset-background' : ''
                     )}
                   >
-                    <ContactCard contact={dm} />
+                    <ContactCard
+                      contact={dm}
+                      onLinkedInClick={(url, name) =>
+                        setLinkedInModal({ open: true, url, name })
+                      }
+                    />
                   </button>
                 );
               })}
@@ -606,6 +644,33 @@ const LeadDetail = () => {
 
         </Tabs>
       </div>
+
+      {/* LinkedIn profile: open in-app modal with clear CTA (LinkedIn blocks iframes) */}
+      <Dialog open={linkedInModal.open} onOpenChange={(open) => setLinkedInModal((prev) => ({ ...prev, open }))}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Linkedin className="w-5 h-5 text-[#0A66C2]" />
+              {linkedInModal.name}
+            </DialogTitle>
+          </DialogHeader>
+          {linkedInModal.url && (
+            <div className="flex flex-col items-center gap-6 py-4">
+              <p className="text-sm text-muted-foreground text-center">
+                LinkedIn doesn’t allow profiles to be embedded on other sites. Open the profile on LinkedIn to view full details.
+              </p>
+              <Button
+                variant="default"
+                size="lg"
+                className="gap-2 bg-[#0A66C2] hover:bg-[#004182] text-white w-full sm:w-auto"
+                onClick={() => window.open(linkedInModal.url!, '_blank', 'noopener,noreferrer')}
+              >
+                <ExternalLink className="w-4 h-4" /> Open profile on LinkedIn
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://10.5.0.15:11434/api"
     qwen_model: str = "qwen2.5:14b"
     database_url: str  # postgresql://user:password@host:port/database
+    validkit_api_key: str | None = None  # Optional: set VALIDKIT_API_KEY in .env for email validation
 
     @field_validator("database_url")
     @classmethod

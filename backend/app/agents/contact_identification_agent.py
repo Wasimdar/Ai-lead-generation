@@ -13,6 +13,7 @@ from typing import List, Dict, Any
 from app.services.serper_service import serper_service
 from app.services.linkedin_service import linkedin_service
 from app.services.ollama_service import ollama_service
+from app.services.email_validation_service import validate_email
 from .base_agent import AgentState, BaseAgent
 
 
@@ -80,6 +81,8 @@ class ContactIdentificationAgent(BaseAgent):
             email, pattern = self._infer_email(c_name, domain)
             if not email:
                 return
+            res = validate_email(email)
+            confidence = "verified" if res.get("valid") else "pattern-based"
             enriched.append({
                 "id": f"d{idx+1}-{len(enriched)+1}",
                 "role": c_role or "Senior Leadership",
@@ -89,7 +92,7 @@ class ContactIdentificationAgent(BaseAgent):
                 "email": email,
                 "email_pattern": pattern,
                 "is_email_original": "false",
-                "email_confidence": "pattern-based",
+                "email_confidence": confidence,
                 "linkedin_url": c_url or "",
             })
             seen.add(slug)
@@ -179,6 +182,10 @@ The "name" field MUST be a real person's name (e.g. "Jane Smith"), NOT a job tit
                 continue
             seen.add(key)
 
+            confidence = "inferred"
+            if email:
+                res = validate_email(email)
+                confidence = "verified" if res.get("valid") else "pattern-based"
             found.append({
                 "id": f"d{idx+1}-{len(found)+1}",
                 "role": role,
@@ -191,7 +198,7 @@ The "name" field MUST be a real person's name (e.g. "Jane Smith"), NOT a job tit
                 "email": email,
                 "email_pattern": pattern_desc if email else "",
                 "is_email_original": "false" if email else "true",
-                "email_confidence": "pattern-based" if email else "inferred",
+                "email_confidence": confidence,
                 "linkedin_url": link if "linkedin.com/in" in link.lower() else "",
             })
 

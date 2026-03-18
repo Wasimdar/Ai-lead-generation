@@ -5,6 +5,8 @@ import { User, Mail, Linkedin, Shield, Sparkles, Zap } from 'lucide-react';
 
 interface ContactCardProps {
   contact: DecisionMaker;
+  /** When set, LinkedIn opens in-app (e.g. modal) instead of new tab */
+  onLinkedInClick?: (url: string, name: string) => void;
 }
 
 const confidenceColors = {
@@ -13,7 +15,7 @@ const confidenceColors = {
   'pattern-based': 'bg-muted text-muted-foreground',
 };
 
-export function ContactCard({ contact }: ContactCardProps) {
+export function ContactCard({ contact, onLinkedInClick }: ContactCardProps) {
   const linkedinHref = contact.linkedinUrl
     ? contact.linkedinUrl.startsWith('http')
       ? contact.linkedinUrl
@@ -74,14 +76,28 @@ export function ContactCard({ contact }: ContactCardProps) {
               </a>
             )}
             {linkedinHref && (
-              <a
-                className="text-xs text-primary flex items-center gap-1 hover:underline"
-                href={linkedinHref}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Linkedin className="w-3 h-3" /> LinkedIn
-              </a>
+              onLinkedInClick ? (
+                <button
+                  type="button"
+                  className="text-xs text-primary flex items-center gap-1 hover:underline font-medium"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onLinkedInClick(linkedinHref, contact.name || contact.role || 'Profile');
+                  }}
+                >
+                  <Linkedin className="w-3 h-3" /> LinkedIn
+                </button>
+              ) : (
+                <a
+                  className="text-xs text-primary flex items-center gap-1 hover:underline"
+                  href={linkedinHref}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <Linkedin className="w-3 h-3" /> LinkedIn
+                </a>
+              )
             )}
           </div>
         </div>
