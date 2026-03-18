@@ -20,6 +20,7 @@ from app.services.outreach_service import (
     build_contact_block_from_docs,
 )
 from app.services.email_service import get_email_sender
+from app.config import settings
 from app.services.crm_service import get_crm_client_from_settings
 from app.services.outreach_service import build_crm_export_data
 from app.services.settings_service import settings_service
@@ -106,7 +107,7 @@ async def send_email_endpoint(
         tracking_token = secrets.token_urlsafe(24)
         body_with_tracking = _inject_tracking(
             request.body, tracking_token,
-            base_url="http://localhost:8000",
+            base_url=settings.api_base_url.rstrip("/"),
         )
 
         outreach_email = OutreachEmailModel(

@@ -1,13 +1,31 @@
-fastapi
-uvicorn
-pydantic
-# Align langchain/langgraph on compatible langchain-core range
-langchain
-langgraph
-ollama
-requests
-python-dotenv
-beautifulsoup4
-lxml
-psycopg2-binary
-pgvector
+# Web framework
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+
+# Config & validation
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+
+# Database
+sqlalchemy>=2.0.0
+psycopg2-binary>=2.9.0
+pgvector>=0.2.0
+alembic>=1.12.0
+
+# AI / LLM
+langchain>=0.1.0
+langgraph>=0.0.20
+ollama>=0.2.0
+
+# HTTP clients
+requests>=2.31.0
+httpx>=0.25.0
+
+# Crawling & parsing
+playwright>=1.40.0
+beautifulsoup4>=4.12.0
+lxml>=4.9.0
+
+# Utilities
+python-dotenv>=1.0.0
+numpy>=1.24.0

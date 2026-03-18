@@ -1,7 +1,10 @@
+import os
 import requests
 import json
 
-BASE_URL = "http://localhost:8000/api/settings"
+# Use API_BASE_URL or API_BASE_URL env (e.g. from .env); default for local dev.
+BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000").rstrip("/") + "/api/settings"
+
 
 def test_settings_api():
     print("Testing Settings API...")

@@ -6,12 +6,19 @@ from typing import List, Optional
 import requests
 import hashlib
 
+from app.config import settings
+
 
 class EmbeddingService:
     """Service for generating text embeddings using Ollama."""
 
     def __init__(self):
-        self.ollama_url = "http://10.5.0.15:11434/api/embeddings"
+        base = settings.ollama_base_url.rstrip("/")
+        # Ollama embeddings endpoint is always /api/embeddings (base must not already end with /api)
+        if base.endswith("/api"):
+            self.ollama_url = f"{base}/embeddings"
+        else:
+            self.ollama_url = f"{base}/api/embeddings"
         self.model = "bge-m3"
         self.dim = 384
 

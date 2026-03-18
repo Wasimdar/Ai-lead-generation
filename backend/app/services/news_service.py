@@ -11,10 +11,10 @@ from datetime import datetime, timedelta
 
 class NewsService:
     """Service for fetching industry news and company announcements."""
-    
+
     def __init__(self):
         self.api_key = settings.serper_api_key
-        self.news_url = "https://google.serper.dev/news"
+        self.news_url = (settings.serper_news_url or "https://google.serper.dev/news").rstrip("/")
     
     def search_industry_news(
         self,

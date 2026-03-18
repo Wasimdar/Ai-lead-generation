@@ -55,7 +55,7 @@ def _is_pre_blocked(url: str, title: str, snippet: str) -> Tuple[bool, str]:
 class SerperService:
     def __init__(self):
         self.api_key = settings.serper_api_key
-        self.base_url = "https://google.serper.dev/search"
+        self.base_url = (settings.serper_base_url or "https://google.serper.dev/search").rstrip("/")
 
     # ------------------------------------------------------------------
     # Query construction — THE KEY FIX

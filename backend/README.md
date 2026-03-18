@@ -24,11 +24,14 @@ FastAPI backend for AI-powered leads mining and auto outreach.
    ```
 
 3. Set environment variables:
-   Create a `.env` file with:
+   Copy the root `.env.example` to `backend/.env` (or create `.env` in project root for Docker) and set at least:
    ```
    SERPER_API_KEY=your_serper_api_key
-   OLLAMA_BASE_URL=http://localhost:11434
+   DATABASE_URL=postgresql://user:password@localhost:5432/ai_leads
+   OLLAMA_BASE_URL=http://localhost:11434/api
+   API_BASE_URL=http://localhost:8000
    ```
+   Optional: `VALIDKIT_API_KEY`, `SERPER_BASE_URL`, `VALIDKIT_BASE_URL`, `QWEN_MODEL`. All URLs and keys are read from `.env` (no hardcoded URLs in code).
 
 4. Run Ollama server with Qwen 14B model:
    ```bash

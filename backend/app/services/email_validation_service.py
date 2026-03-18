@@ -11,7 +11,6 @@ import httpx
 
 from app.config import settings
 
-VALIDKIT_BASE = "https://api.validkit.com"
 VERIFY_PATH = "/api/v1/verify"
 
 # Basic format check to avoid calling API for obviously invalid strings
@@ -48,8 +47,9 @@ def validate_email(email: str) -> dict:
 
     try:
         with httpx.Client(timeout=10.0) as client:
+            base = (settings.validkit_base_url or "").rstrip("/")
             r = client.post(
-                f"{VALIDKIT_BASE}{VERIFY_PATH}",
+                f"{base}{VERIFY_PATH}",
                 headers={
                     "X-API-Key": api_key.strip(),
                     "Content-Type": "application/json",
