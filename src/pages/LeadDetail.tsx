@@ -22,10 +22,9 @@ import {
 } from '@/components/ui/select';
 import {
   ArrowLeft, Building2, MapPin, Globe, CheckCircle, XCircle,
-  Lightbulb, Target, Users, Save, Pencil, Mail, BarChart3
+  Lightbulb, Target, Users, Save, Pencil, Mail, BarChart3, Newspaper
 } from 'lucide-react';
-// Research panel (industry-research API) commented out per request – use AI Profile Intelligence below instead
-// import { IndustryResearch } from '@/components/research/IndustryResearch';
+import { IndustryResearch } from '@/components/research/IndustryResearch';
 import { RAGIndicator } from '@/components/agents/RAGIndicator';
 import { apiClient, getApiErrorMessage } from '@/api/client';
 import { CompanyLogo } from '@/components/leads/CompanyLogo';
@@ -528,10 +527,11 @@ const LeadDetail = () => {
         </div>
 
         <Tabs defaultValue="signals" className="space-y-4">
-          <TabsList className="bg-muted">
+          <TabsList className="bg-muted flex flex-wrap h-auto gap-1 p-1">
             <TabsTrigger value="signals" className="gap-1"><Target className="w-3 h-3" /> Signals ({lead.signals.length})</TabsTrigger>
             <TabsTrigger value="contacts" className="gap-1"><Users className="w-3 h-3" /> Decision Makers ({lead.decisionMakers.length})</TabsTrigger>
             <TabsTrigger value="usecases" className="gap-1"><Lightbulb className="w-3 h-3" /> Use Cases ({lead.suggestedUseCases.length})</TabsTrigger>
+            <TabsTrigger value="industry-research" className="gap-1"><Newspaper className="w-3 h-3" /> Industry Research</TabsTrigger>
           </TabsList>
 
           <TabsContent value="signals" className="space-y-3">
@@ -640,6 +640,16 @@ const LeadDetail = () => {
                 </div>
               ))}
             </div>
+          </TabsContent>
+
+          <TabsContent value="industry-research" className="space-y-3">
+            <IndustryResearch
+              industry={lead.industry || 'General'}
+              companyName={lead.companyName}
+              website={lead.website}
+              description={lead.description}
+              status={lead.status}
+            />
           </TabsContent>
 
         </Tabs>
