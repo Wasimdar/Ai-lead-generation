@@ -81,11 +81,11 @@ deploy:
         docker pull "$FRONTEND_IMAGE"
 
         # -------- Stop old --------
-        docker stop backend || true
-        docker rm backend || true
+        docker stop ai-lead-miner_backend || true
+        docker rm ai-lead-miner_frontend || true
 
-        docker stop frontend || true
-        docker rm frontend || true
+        docker stop ai-lead-miner_frontend || true
+        docker rm ai-lead-miner_frontend || true
 
         # -------- Run backend --------
         docker run -d \
