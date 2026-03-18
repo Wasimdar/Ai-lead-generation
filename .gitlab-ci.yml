@@ -52,15 +52,23 @@ deploy:
     - ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
 
   script:
-    # Send ENV file
+    # -------- Send backend ENV --------
     - |
-      printf "%s" "$ENV_VARS" | ssh "$SSH_SERVER" '
+      printf "%s" "$ENV_VARS_BACKEND" | ssh "$SSH_SERVER" '
         TMP_FILE=$(mktemp)
         cat > "$TMP_FILE"
-        mv "$TMP_FILE" /tmp/ai-lead-miner.env
+        mv "$TMP_FILE" /tmp/ai-lead-miner-backend.env
       '
 
-    # Deploy both containers
+    # -------- Send frontend ENV --------
+    - |
+      printf "%s" "$ENV_VARS_FRONTEND" | ssh "$SSH_SERVER" '
+        TMP_FILE=$(mktemp)
+        cat > "$TMP_FILE"
+        mv "$TMP_FILE" /tmp/ai-lead-miner-frontend.env
+      '
+
+    # -------- Deploy --------
     - |
       ssh "$SSH_SERVER" "
         HARBOR_PASSWORD='$HARBOR_PASSWORD' \
@@ -82,7 +90,7 @@ deploy:
 
         # -------- Stop old --------
         docker stop ai-lead-miner_backend || true
-        docker rm ai-lead-miner_frontend || true
+        docker rm ai-lead-miner_backend || true
 
         docker stop ai-lead-miner_frontend || true
         docker rm ai-lead-miner_frontend || true
@@ -93,7 +101,7 @@ deploy:
           -p 127.0.0.1:8003:8000 \
           --add-host=host.docker.internal:host-gateway \
           --restart always \
-          --env-file /tmp/ai-lead-miner.env \
+          --env-file /tmp/ai-lead-miner-backend.env \
           "$BACKEND_IMAGE"
 
         # -------- Run frontend --------
@@ -101,6 +109,7 @@ deploy:
           --name ai-lead-miner_frontend \
           -p 127.0.0.1:8080:80 \
           --restart always \
+          --env-file /tmp/ai-lead-miner-frontend.env \
           "$FRONTEND_IMAGE"
 
       EOF
