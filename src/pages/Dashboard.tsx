@@ -22,7 +22,7 @@ const Dashboard = () => {
       try {
         setIsLoading(true);
         const [fetchedLeads, fetchedStats] = await Promise.all([
-          fetchCompaniesAsLeads(),
+          fetchCompaniesAsLeads(1000),
           fetchLeadStats(),
         ]);
 
@@ -51,7 +51,7 @@ const Dashboard = () => {
           <>
             <StatCard
               title="Total Leads"
-              value={stats?.totalLeads ?? 156}
+              value={stats?.totalLeads ?? 0}
               icon={Users}
               variant="default"
               iconColor="blue"
@@ -59,7 +59,7 @@ const Dashboard = () => {
             />
             <StatCard
               title="High Priority"
-              value={stats?.highPriority ?? 42}
+              value={stats?.highPriority ?? 0}
               icon={Target}
               variant="default"
               iconColor="red"
@@ -67,7 +67,7 @@ const Dashboard = () => {
             />
             <StatCard
               title="Active Outreach"
-              value={stats?.activeOutreach ?? 28}
+              value={stats?.activeOutreach ?? 0}
               icon={Send}
               variant="default"
               iconColor="purple"
@@ -75,7 +75,7 @@ const Dashboard = () => {
             />
             <StatCard
               title="Qualified MQLs"
-              value={stats?.qualifiedMqls ?? 15}
+              value={stats?.qualifiedMqls ?? 0}
               icon={Sparkles}
               variant="default"
               iconColor="green"

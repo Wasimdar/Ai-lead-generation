@@ -5,7 +5,7 @@ import { SignalCard } from '@/components/leads/SignalCard';
 import { ContactCard } from '@/components/leads/ContactCard';
 import { MQLScoreGauge } from '@/components/outreach/MQLScoreGauge';
 import { Lead, LeadStatus } from '@/types/leads';
-import { fetchCompaniesAsLeads, updateLeadIntelligence } from '@/api/leads';
+import { fetchCompaniesAsLeads, fetchLeadById, updateLeadIntelligence } from '@/api/leads';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -91,23 +91,40 @@ const LeadDetail = () => {
 
   useEffect(() => {
     const load = async () => {
+      if (!id) {
+        setLead(null);
+        return;
+      }
+
       try {
         setIsLoading(true);
-        const allLeads = await fetchCompaniesAsLeads();
-        const found = allLeads.find((l) => l.id === id);
-        setLead(found ?? null);
-        if (found) {
-          setEditedCompanyName(found.companyName);
-          setEditedDescription(found.description);
-          setEditedPriority(found.priority);
-          setEditedStatus(found.status);
-          setEditedOutreachAngle(found.outreachAngle);
-          if (found.decisionMakers.length > 0) {
-            setSelectedDecisionMakerId(found.decisionMakers[0].id);
-          }
+
+        let found: Lead | null = null;
+        try {
+          found = await fetchLeadById(id);
+        } catch (fetchErr) {
+          // Fallback for cases where single-endpoint is unavailable or ID routes mismatch
+          console.warn('LeadById endpoint failed; falling back to recent list:', fetchErr);
+          const allLeads = await fetchCompaniesAsLeads(1000);
+          found = allLeads.find((l) => l.id === id) ?? null;
+        }
+
+        if (!found) {
+          throw new Error(`Lead not found by id ${id}`);
+        }
+
+        setLead(found);
+        setEditedCompanyName(found.companyName);
+        setEditedDescription(found.description);
+        setEditedPriority(found.priority);
+        setEditedStatus(found.status);
+        setEditedOutreachAngle(found.outreachAngle);
+        if (found.decisionMakers.length > 0) {
+          setSelectedDecisionMakerId(found.decisionMakers[0].id);
         }
       } catch (err) {
         console.error('Error loading lead detail', err);
+        setLead(null);
       } finally {
         setIsLoading(false);
       }
@@ -209,10 +226,24 @@ const LeadDetail = () => {
   };
 
   const handleValidate = () => {
+    if (!lead) return;
+    if (lead.status === 'Validated') {
+      return;
+    }
+    if (!window.confirm('Mark this lead as VALIDATED? This means the lead is qualified for outreach.')) {
+      return;
+    }
     persistLeadUpdate({ status: 'Validated' });
   };
 
   const handleReject = () => {
+    if (!lead) return;
+    if (lead.status === 'Rejected') {
+      return;
+    }
+    if (!window.confirm('Permanently reject this lead? Rejected leads are moved to Lost and excluded from outreach.')) {
+      return;
+    }
     persistLeadUpdate({ status: 'Rejected' });
   };
 
@@ -287,7 +318,7 @@ const LeadDetail = () => {
                   size="sm"
                   className="gap-1 text-success border-success/30"
                   onClick={handleValidate}
-                  disabled={isSaving}
+                  disabled={isSaving || lead.status === 'Validated' || lead.status === 'Rejected'}
                 >
                   <CheckCircle className="w-3 h-3" /> Validate
                 </Button>
@@ -296,7 +327,7 @@ const LeadDetail = () => {
                   size="sm"
                   className="gap-1 text-destructive border-destructive/30"
                   onClick={handleReject}
-                  disabled={isSaving}
+                  disabled={isSaving || lead.status === 'Rejected'}
                 >
                   <XCircle className="w-3 h-3" /> Reject
                 </Button>

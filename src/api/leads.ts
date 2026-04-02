@@ -68,6 +68,8 @@ export interface ApiLeadStats {
   response_rate: number;
   avg_mql_score: number;
   validated_leads: number;
+  active_outreach: number;
+  qualified_mqls: number;
 }
 
 const DEFAULT_PRIORITY: PriorityLevel = 'Medium';
@@ -130,6 +132,11 @@ export async function fetchCompaniesAsLeads(limit = 20): Promise<Lead[]> {
   return res.data.map(companyToLead);
 }
 
+export async function fetchLeadById(leadId: string): Promise<Lead> {
+  const res = await apiClient.get<ApiLeadIntelligence>(`/api/leads/${leadId}`);
+  return companyToLead(res.data);
+}
+
 export async function fetchLeadStats(): Promise<DashboardStats> {
   const res = await apiClient.get<ApiLeadStats>(`/api/leads/stats`);
   const data = res.data;
@@ -143,6 +150,8 @@ export async function fetchLeadStats(): Promise<DashboardStats> {
     responseRate: data.response_rate,
     avgMqlScore: data.avg_mql_score,
     validatedLeads: data.validated_leads,
+    activeOutreach: data.active_outreach,
+    qualifiedMqls: data.qualified_mqls,
   };
 }
 

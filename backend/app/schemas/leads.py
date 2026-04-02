@@ -111,6 +111,8 @@ class LeadStats(BaseModel):
     response_rate: float
     avg_mql_score: float
     validated_leads: int
+    active_outreach: int
+    qualified_mqls: int
 
 
 # ---------- AI Lead Intelligence (for discovery results) ----------

@@ -378,6 +378,51 @@ async def get_recent_leads(limit: int = 20, db: Session = Depends(get_db)):
     return items
 
 
+@router.get("/{lead_id}", response_model=LeadIntelligence)
+async def get_lead_by_id(lead_id: int, db: Session = Depends(get_db)):
+    """Get detailed intelligence for a single lead by company ID."""
+    company = db.query(CompanyModel).filter(CompanyModel.id == lead_id).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="Lead not found")
+
+    intel = (
+        db.query(CompanyIntelligenceModel)
+        .filter(CompanyIntelligenceModel.company_id == company.id)
+        .first()
+    )
+
+    signals = _safe_load(intel.signals_json if intel and intel.signals_json else "[]")
+    decision_makers = _safe_load(intel.decision_makers_json if intel and intel.decision_makers_json else "[]")
+    suggested_use_cases = _safe_load(intel.suggested_use_cases_json if intel and intel.suggested_use_cases_json else "[]")
+
+    decision_makers = [
+        d for d in decision_makers
+        if not is_placeholder_contact(d.get("name", ""), d.get("email", ""))
+    ]
+
+    display_name = _canonical_company_name({"name": company.name or "", "website": company.website})
+
+    return LeadIntelligence(
+        id=company.id,
+        company_name=display_name,
+        industry=company.industry,
+        geography=company.geography,
+        size=company.size,
+        website=company.website,
+        description=company.description,
+        priority=(intel.priority if intel else "Medium"),
+        status=(intel.status if intel else "New"),
+        mql_score=float(intel.mql_score) if intel and intel.mql_score is not None else 70.0,
+        mql_tag=(intel.mql_tag if intel else "Warm Lead"),
+        outreach_angle=(intel.outreach_angle if intel and intel.outreach_angle else "AI-discovered opportunity lead. Refine with your own research."),
+        industry_insight=(intel.industry_insight if intel and intel.industry_insight else None),
+        pain_points=(_safe_load(intel.pain_points_json) if intel and intel.pain_points_json else None),
+        signals=signals,
+        decision_makers=decision_makers,
+        suggested_use_cases=suggested_use_cases,
+    )
+
+
 @router.patch("/{lead_id}/intelligence", response_model=LeadIntelligence)
 async def update_lead_intelligence(
     lead_id: int,
@@ -588,6 +633,16 @@ async def get_lead_stats(db: Session = Depends(get_db)):
         )
         .scalar() or 0
     )
+    active_outreach = (
+        db.query(func.count(OutreachEmailModel.id))
+        .filter(OutreachEmailModel.status.in_(["sent", "opened", "replied"]))
+        .scalar() or 0
+    )
+    qualified_mqls = (
+        db.query(func.count(CompanyIntelligenceModel.id))
+        .filter(CompanyIntelligenceModel.status == "Validated")
+        .scalar() or 0
+    )
     return LeadStats(
         total_leads=total_leads,
         high_priority=high_priority,
@@ -597,6 +652,8 @@ async def get_lead_stats(db: Session = Depends(get_db)):
         response_rate=response_rate,
         avg_mql_score=avg_mql_score,
         validated_leads=validated_leads,
+        active_outreach=active_outreach,
+        qualified_mqls=qualified_mqls,
     )
 
 

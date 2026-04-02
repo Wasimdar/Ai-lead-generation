@@ -37,9 +37,9 @@ const STAGES: { key: PipelineStage; label: string; icon: typeof Clock }[] = [
 // Map backend status to pipeline stage
 const statusToStage: Record<LeadStatus, PipelineStage> = {
   New: 'New',
-  Validated: 'Engaged',
+  Validated: 'Qualified',
   Contacted: 'Contacted',
-  Responded: 'Qualified',
+  Responded: 'Engaged',
   Rejected: 'Lost',
 };
 
@@ -108,7 +108,7 @@ const LeadPipeline = () => {
     const load = async () => {
       try {
         setIsLoading(true);
-        const fetched = await fetchCompaniesAsLeads(100);
+        const fetched = await fetchCompaniesAsLeads(1000);
         setLeads(fetched);
       } catch (err) {
         console.error('Error loading leads for pipeline', err);
