@@ -132,6 +132,11 @@ export async function fetchCompaniesAsLeads(limit = 20): Promise<Lead[]> {
   return res.data.map(companyToLead);
 }
 
+export async function fetchTopLeads(limit = 4): Promise<Lead[]> {
+  const res = await apiClient.get<ApiLeadIntelligence[]>(`/api/leads/top?limit=${limit}`);
+  return res.data.map(companyToLead);
+}
+
 export async function fetchLeadById(leadId: string): Promise<Lead> {
   const res = await apiClient.get<ApiLeadIntelligence>(`/api/leads/${leadId}`);
   return companyToLead(res.data);

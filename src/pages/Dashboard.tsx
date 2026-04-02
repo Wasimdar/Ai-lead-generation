@@ -6,7 +6,7 @@ import { Users, Mail, Target, Sparkles, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useNavigate } from 'react-router-dom';
-import { fetchCompaniesAsLeads, fetchLeadStats } from '@/api/leads';
+import { fetchTopLeads, fetchLeadStats } from '@/api/leads';
 import { WeeklyActivityChart } from '@/components/dashboard/WeeklyActivityChart';
 import { IndustryPerformanceChart } from '@/components/dashboard/IndustryPerformanceChart';
 import { PriorityDistributionChart } from '@/components/dashboard/PriorityDistributionChart';
@@ -21,16 +21,12 @@ const Dashboard = () => {
     const load = async () => {
       try {
         setIsLoading(true);
-        const [fetchedLeads, fetchedStats] = await Promise.all([
-          fetchCompaniesAsLeads(1000),
+        const [fetchedTopLeads, fetchedStats] = await Promise.all([
+          fetchTopLeads(4),
           fetchLeadStats(),
         ]);
 
-        setTopLeads(
-          fetchedLeads
-            .filter((l) => l.priority === 'High')
-            .slice(0, 4),
-        );
+        setTopLeads(fetchedTopLeads);
         setStats(fetchedStats);
       } catch (err) {
         console.error('Error loading dashboard data', err);

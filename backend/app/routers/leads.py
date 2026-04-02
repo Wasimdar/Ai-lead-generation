@@ -378,6 +378,126 @@ async def get_recent_leads(limit: int = 20, db: Session = Depends(get_db)):
     return items
 
 
+@router.get("/top", response_model=List[LeadIntelligence])
+async def get_top_leads(limit: int = 4, db: Session = Depends(get_db)):
+    """Return top leads by MQL score (filtered by high priority threshold)."""
+    # Fetch companies joined with intelligence, ordered by mql_score desc
+    results = (
+        db.query(CompanyModel, CompanyIntelligenceModel)
+        .join(CompanyModel.intelligence)
+        .filter(CompanyIntelligenceModel.mql_score >= 80)
+        .order_by(CompanyIntelligenceModel.mql_score.desc())
+        .limit(limit)
+        .all()
+    )
+
+    items: List[LeadIntelligence] = []
+    for company, intel in results:
+        signals = _safe_load(intel.signals_json if intel else "[]")
+        decision_makers = _safe_load(intel.decision_makers_json if intel else "[]")
+        suggested_use_cases = _safe_load(intel.suggested_use_cases_json if intel else "[]")
+
+        decision_makers = [
+            d for d in decision_makers
+            if not is_placeholder_contact(d.get("name", ""), d.get("email", ""))
+        ]
+
+        display_name = _canonical_company_name(
+            {"name": company.name or "", "website": company.website}
+        )
+
+        items.append(
+            LeadIntelligence(
+                id=company.id,
+                company_name=display_name,
+                industry=company.industry,
+                geography=company.geography,
+                size=company.size,
+                website=company.website,
+                description=company.description,
+                priority=intel.priority if intel else "High",  # If mql_score >= 80, it's High
+                status=intel.status if intel else "New",
+                mql_score=float(intel.mql_score) if intel else 80.0,
+                mql_tag=intel.mql_tag if intel else "High-Intent Prospect",
+                outreach_angle=(
+                    intel.outreach_angle if intel and intel.outreach_angle
+                    else "AI-discovered opportunity lead. Refine with your own research."
+                ),
+                industry_insight=(intel.industry_insight if intel and intel.industry_insight else None),
+                pain_points=(_safe_load(intel.pain_points_json) if intel and intel.pain_points_json else None),
+                signals=signals,
+                decision_makers=decision_makers,
+                suggested_use_cases=suggested_use_cases,
+            )
+        )
+
+    return items
+
+
+@router.get("/stats", response_model=LeadStats)
+async def get_lead_stats(db: Session = Depends(get_db)):
+    """Aggregate statistics for dashboard."""
+    total_leads = db.query(func.count(CompanyIntelligenceModel.id)).scalar() or 0
+    avg_mql_score = db.query(func.avg(CompanyIntelligenceModel.mql_score)).scalar() or 0.0
+    high_priority = (
+        db.query(func.count(CompanyIntelligenceModel.id))
+        .filter(CompanyIntelligenceModel.mql_score >= 80)
+        .scalar() or 0
+    )
+    medium_priority = (
+        db.query(func.count(CompanyIntelligenceModel.id))
+        .filter(
+            CompanyIntelligenceModel.mql_score >= 50,
+            CompanyIntelligenceModel.mql_score < 80,
+        )
+        .scalar() or 0
+    )
+    exploratory = total_leads - high_priority - medium_priority
+    emails_sent = (
+        db.query(func.count(OutreachEmailModel.id))
+        .filter(OutreachEmailModel.status.in_(["sent", "opened", "replied"]))
+        .scalar() or 0
+    )
+    leads_with_score = (
+        db.query(func.count(CompanyIntelligenceModel.id))
+        .filter(CompanyIntelligenceModel.mql_score > 0)
+        .scalar() or 0
+    )
+    response_rate = (
+        float(leads_with_score) / float(total_leads) * 100.0
+        if total_leads > 0 else 0.0
+    )
+    validated_leads = (
+        db.query(func.count(CompanyIntelligenceModel.id))
+        .filter(
+            CompanyIntelligenceModel.status.in_(["Validated", "Contacted", "Responded"])
+        )
+        .scalar() or 0
+    )
+    active_outreach = (
+        db.query(func.count(OutreachEmailModel.id))
+        .filter(OutreachEmailModel.status.in_(["sent", "opened", "replied"]))
+        .scalar() or 0
+    )
+    qualified_mqls = (
+        db.query(func.count(CompanyIntelligenceModel.id))
+        .filter(CompanyIntelligenceModel.status == "Validated")
+        .scalar() or 0
+    )
+    return LeadStats(
+        total_leads=total_leads,
+        high_priority=high_priority,
+        medium_priority=medium_priority,
+        exploratory=exploratory,
+        emails_sent=emails_sent,
+        response_rate=response_rate,
+        avg_mql_score=avg_mql_score,
+        validated_leads=validated_leads,
+        active_outreach=active_outreach,
+        qualified_mqls=qualified_mqls,
+    )
+
+
 @router.get("/{lead_id}", response_model=LeadIntelligence)
 async def get_lead_by_id(lead_id: int, db: Session = Depends(get_db)):
     """Get detailed intelligence for a single lead by company ID."""
@@ -593,68 +713,7 @@ async def get_leads(db: Session = Depends(get_db)):
     return db.query(LeadModel).all()
 
 
-@router.get("/stats", response_model=LeadStats)
-async def get_lead_stats(db: Session = Depends(get_db)):
-    """Aggregate statistics for dashboard."""
-    total_leads = db.query(func.count(CompanyIntelligenceModel.id)).scalar() or 0
-    avg_mql_score = db.query(func.avg(CompanyIntelligenceModel.mql_score)).scalar() or 0.0
-    high_priority = (
-        db.query(func.count(CompanyIntelligenceModel.id))
-        .filter(CompanyIntelligenceModel.mql_score >= 80)
-        .scalar() or 0
-    )
-    medium_priority = (
-        db.query(func.count(CompanyIntelligenceModel.id))
-        .filter(
-            CompanyIntelligenceModel.mql_score >= 50,
-            CompanyIntelligenceModel.mql_score < 80,
-        )
-        .scalar() or 0
-    )
-    exploratory = total_leads - high_priority - medium_priority
-    emails_sent = (
-        db.query(func.count(OutreachEmailModel.id))
-        .filter(OutreachEmailModel.status.in_(["sent", "opened", "replied"]))
-        .scalar() or 0
-    )
-    leads_with_score = (
-        db.query(func.count(CompanyIntelligenceModel.id))
-        .filter(CompanyIntelligenceModel.mql_score > 0)
-        .scalar() or 0
-    )
-    response_rate = (
-        float(leads_with_score) / float(total_leads) * 100.0
-        if total_leads > 0 else 0.0
-    )
-    validated_leads = (
-        db.query(func.count(CompanyIntelligenceModel.id))
-        .filter(
-            CompanyIntelligenceModel.status.in_(["Validated", "Contacted", "Responded"])
-        )
-        .scalar() or 0
-    )
-    active_outreach = (
-        db.query(func.count(OutreachEmailModel.id))
-        .filter(OutreachEmailModel.status.in_(["sent", "opened", "replied"]))
-        .scalar() or 0
-    )
-    qualified_mqls = (
-        db.query(func.count(CompanyIntelligenceModel.id))
-        .filter(CompanyIntelligenceModel.status == "Validated")
-        .scalar() or 0
-    )
-    return LeadStats(
-        total_leads=total_leads,
-        high_priority=high_priority,
-        medium_priority=medium_priority,
-        exploratory=exploratory,
-        emails_sent=emails_sent,
-        response_rate=response_rate,
-        avg_mql_score=avg_mql_score,
-        validated_leads=validated_leads,
-        active_outreach=active_outreach,
-        qualified_mqls=qualified_mqls,
-    )
+
 
 
 @router.get("/feedback-profile")
