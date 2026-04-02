@@ -136,7 +136,15 @@ const Dashboard = () => {
           </div>
           <div>
             <h3 className="text-lg font-bold text-white">AI Insights Ready</h3>
-            <p className="text-sm text-white/90">42 new opportunities detected in SaaS and Healthcare sectors</p>
+            <p className="text-sm text-white/90">
+              {stats?.highPriority ?? 0} new opportunities detected in{' '}
+              {Array.from(new Set(topLeads.map((l) => l.industry))).length > 0
+                ? Array.from(new Set(topLeads.map((l) => l.industry)))
+                  .slice(0, 2)
+                  .join(' and ')
+                : 'various'}{' '}
+              sectors
+            </p>
           </div>
         </div>
         <Button
