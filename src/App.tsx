@@ -11,6 +11,7 @@ import LeadDetail from "./pages/LeadDetail";
 import Outreach from "./pages/Outreach";
 import CompanyCrawler from "./pages/CompanyCrawler";
 import Settings from "./pages/Settings";
+import Landing from "./pages/Landing";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -31,6 +32,7 @@ const App = () => (
             <Route path="/crawler" element={<CompanyCrawler />} />
             <Route path="/settings" element={<Settings />} />
           </Route>
+          <Route path="/landing" element={<Landing />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

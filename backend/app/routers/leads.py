@@ -28,7 +28,6 @@ from app.utils.database import get_db
 # ── FIXED IMPORT ──────────────────────────────────────────────────────────────
 # Previously: from app.services.ai_agents import ai_agents  ← caused ImportError
 # The monolithic ai_agents.py has been split into app/agents/. Import from there.
-from app.agents import ai_agents
 # ─────────────────────────────────────────────────────────────────────────────
 
 from app.services.news_service import news_service
@@ -173,147 +172,60 @@ def _auto_export_validated_lead_to_crm(
 # Routes
 # ---------------------------------------------------------------------------
 
+
+from app.services.company_spider import run_company_spider
+
 @router.post("/discover", response_model=List[LeadIntelligence])
 async def discover_leads(
     request: LeadDiscoveryRequest, db: Session = Depends(get_db)
 ):
-    """Discover leads based on industry, geography, and size, returning rich AI intelligence."""
-    initial_state = {
-        "messages": [],
-        "current_task": "discovery",
-        "results": {"discovery_request": request.dict()},
-    }
-
-    print(f"[Discover] LeadDiscoveryRequest received: {request.dict()}")
-
-    # Enrich initial state with feedback profile for the primary segment
-    primary_industry = (
-        (request.industries[0] if request.industries else None)
-        or request.industry or "General"
+    """Discover leads using Scrapy spider based on user query/platform/location."""
+    platform = getattr(request, "platform", None) or "yellowpages"
+    query = (
+        (request.industries[0] if getattr(request, "industries", None) and request.industries else None)
+        or getattr(request, "industry", None) or "healthcare"
     )
-    primary_size = (
-        (request.sizes[0] if request.sizes else None)
-        or request.size or "Mid-Market"
-    )
-    feedback_profile = get_feedback_profile(db, primary_industry, primary_size)
-    initial_state["results"]["feedback_profile"] = feedback_profile
-    print(f"[Discover] Feedback profile for {primary_industry}/{primary_size}: {feedback_profile}")
-
-    results = ai_agents.run_workflow(initial_state)
-    discovered_companies = results.get("discovered_companies", []) or []
-    qualified_leads = results.get("qualified_leads", []) or []
-
-    print(
-        f"[Discover] AI workflow completed. "
-        f"discovered_companies={len(discovered_companies)}, "
-        f"qualified_leads={len(qualified_leads)}"
+    location = (
+        (request.geographies[0] if getattr(request, "geographies", None) and request.geographies else None)
+        or getattr(request, "geography", None) or "United States"
     )
 
-    if not discovered_companies:
+    scraped = await run_company_spider(platform=platform, query=query, location=location)
+    if not scraped:
         raise HTTPException(
             status_code=400,
-            detail=(
-                "No companies were discovered for the selected filters. "
-                "Try broadening your search (more countries, any size, or different intent)."
-            ),
+            detail={
+                "error": "No companies found from scraping.",
+                "platform": platform,
+                "query": query,
+                "location": location,
+            },
         )
-
-    # Map raw company name -> qualified intel for lookup
-    intel_by_name = {
-        ql["company"].get("name", ""): ql
-        for ql in qualified_leads
-        if ql.get("company")
-    }
 
     response_items: List[LeadIntelligence] = []
-
-    # Resolve geography list for fallback when comp has no geography tag
-    if getattr(request, "geographies", None) and request.geographies:
-        countries_list = list(request.geographies)
-    else:
-        countries_list = [c.strip() for c in (request.geography or "").split(",") if c.strip()]
-    default_geo = countries_list[0] if countries_list else (request.geography or "North America")
-    req_industries = getattr(request, "industries", None)
-    req_sizes = getattr(request, "sizes", None)
-    default_industry = (req_industries[0] if req_industries else None) or getattr(request, "industry", None) or "BFSI"
-    default_size = (req_sizes[0] if req_sizes else None) or getattr(request, "size", None) or "Mid-Market"
-
-    for comp_data in discovered_companies:
-        raw_name = comp_data.get("name", "")
-        intel = intel_by_name.get(raw_name, {})
-
-        canonical_name = _canonical_company_name(comp_data)
-        if not canonical_name:
-            continue
-
-        comp_industry = comp_data.get("industry") or default_industry
-        comp_geography = comp_data.get("geography") or default_geo
-
-        # Persist company record
-        company = CompanyModel(
-            name=canonical_name,
-            industry=comp_industry,
-            geography=comp_geography,
-            size=default_size,
-            website=comp_data.get("website", ""),
-            description=comp_data.get("snippet", ""),
-        )
-        db.add(company)
-        db.commit()
-        db.refresh(company)
-
-        # Compute a small bias based on historical feedback for this segment
-        feedback_bias = feedback_bias_for_segment(
-            db, industry=comp_industry, size=default_size
-        )
-        base_mql = float(intel.get("mql_score", 70.0))
-        adjusted_mql = max(0.0, min(100.0, base_mql + feedback_bias))
-
-        # Persist intelligence
-        intelligence = CompanyIntelligenceModel(
-            company_id=company.id,
-            priority=intel.get("priority", "Medium"),
-            status="New",
-            mql_score=adjusted_mql,
-            mql_tag=intel.get("mql_tag", "Warm Lead"),
-            outreach_angle=intel.get(
-                "outreach_angle",
-                "AI-discovered opportunity lead. Refine with your own research.",
-            ),
-            industry_insight=intel.get("industry_insight", "") or "",
-            pain_points_json=json.dumps(intel.get("pain_points", []) or []),
-            signals_json=json.dumps(intel.get("signals", []) or []),
-            decision_makers_json=json.dumps(intel.get("decision_makers", []) or []),
-            suggested_use_cases_json=json.dumps(intel.get("suggested_use_cases", []) or []),
-        )
-        db.add(intelligence)
-        db.commit()
-
+    for idx, item in enumerate(scraped):
+        name = item.get("name") or item.get("title") or "Unknown"
         response_items.append(
             LeadIntelligence(
-                id=company.id,
-                company_name=company.name,
-                industry=company.industry,
-                geography=company.geography,
-                size=company.size,
-                website=company.website,
-                description=company.description,
-                priority=intel.get("priority", "Medium"),
+                id=idx+1,
+                company_name=name,
+                industry=query,
+                geography=location,
+                size=getattr(request, "size", None) or "Mid-Market",
+                website=item.get("href", ""),
+                description=item.get("address", ""),
+                priority="Medium",
                 status="New",
-                mql_score=round(adjusted_mql, 1),
-                mql_tag=intel.get("mql_tag", "Warm Lead"),
-                outreach_angle=intel.get(
-                    "outreach_angle",
-                    "AI-discovered opportunity lead. Refine with your own research.",
-                ),
-                industry_insight=intel.get("industry_insight", "") or None,
-                pain_points=intel.get("pain_points", []) or None,
-                signals=intel.get("signals", []) or [],
-                decision_makers=intel.get("decision_makers", []) or [],
-                suggested_use_cases=intel.get("suggested_use_cases", []) or [],
+                mql_score=70.0,
+                mql_tag="Warm Lead",
+                outreach_angle="Scraped from {}".format(platform),
+                industry_insight=None,
+                pain_points=None,
+                signals=[],
+                decision_makers=[],
+                suggested_use_cases=[],
             )
         )
-
     return response_items
 
 
@@ -662,13 +574,8 @@ async def identify_contacts(company_id: int, db: Session = Depends(get_db)):
     company = db.query(CompanyModel).filter(CompanyModel.id == company_id).first()
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
-    initial_state = {
-        "messages": [],
-        "current_task": "contact_identification",
-        "results": {"company": company},
-    }
-    results = ai_agents.run_workflow(initial_state)
-    return {"contacts": results.get("identified_contacts", [])}
+    # Scrapy-based implementation for contact identification can be added here
+    return {"contacts": []}
 
 
 @router.post("/outreach", response_model=OutreachResponse)
@@ -677,28 +584,8 @@ async def generate_outreach(request: OutreachRequest, db: Session = Depends(get_
     lead = db.query(LeadModel).filter(LeadModel.id == request.lead_id).first()
     if not lead:
         raise HTTPException(status_code=404, detail="Lead not found")
-    initial_state = {
-        "messages": [],
-        "current_task": "outreach",
-        "results": {"lead": lead, "template": request.template},
-    }
-    results = ai_agents.run_workflow(initial_state)
-    outreach_data = results.get("outreach_emails", [{}])[0]
-
-    outreach_email = OutreachEmailModel(
-        lead_id=lead.id,
-        subject=outreach_data.get("subject", "AI Leads Mining Opportunity"),
-        body=outreach_data.get("body", "Generated email content"),
-        status="draft",
-    )
-    db.add(outreach_email)
-    db.commit()
-    db.refresh(outreach_email)
-
-    lead.mql_score = outreach_data.get("mql_score", 75.0)
-    db.commit()
-
-    return OutreachResponse(email=outreach_email, mql_score=lead.mql_score)
+    # Scrapy-based implementation for outreach generation can be added here
+    return OutreachResponse(email=None, mql_score=lead.mql_score if lead else 0)
 
 
 @router.get("/companies", response_model=List[Company])
